@@ -1,0 +1,555 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { toast } from "sonner";
+import {
+  Brain,
+  LogOut,
+  Users,
+  UserCog,
+  ClipboardList,
+  Plus,
+  Trash2,
+  Edit,
+  X,
+  Shield,
+} from "lucide-react";
+
+interface Profile {
+  id: string;
+  nombres: string;
+  apellidos: string;
+  email: string;
+  role: string;
+  codigo_generado: string;
+  carrera?: string;
+  especialidad?: string;
+  nivel_ansiedad_inicial?: string;
+  test_inicial_completado?: boolean;
+  psicologo_asignado_id?: string;
+}
+
+interface Actividad {
+  id: string;
+  titulo: string;
+  descripcion: string;
+  tipo: string;
+  duracion_minutos: number;
+  instrucciones: string;
+}
+
+const nivelAnsiedadColors: Record<string, string> = {
+  bajo: "bg-green-100 text-green-700",
+  moderado: "bg-yellow-100 text-yellow-700",
+  alto: "bg-orange-100 text-orange-700",
+  muy_alto: "bg-red-100 text-red-700",
+};
+
+export default function AdminDashboard() {
+  const router = useRouter();
+  const supabase = createClient();
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [usuarios, setUsuarios] = useState<Profile[]>([]);
+  const [actividades, setActividades] = useState<Actividad[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<"usuarios" | "actividades">("usuarios");
+  const [filterRole, setFilterRole] = useState<string>("todos");
+  const [showActividadModal, setShowActividadModal] = useState(false);
+  const [editingActividad, setEditingActividad] = useState<Actividad | null>(null);
+
+  const [actividadForm, setActividadForm] = useState({
+    titulo: "",
+    descripcion: "",
+    tipo: "",
+    duracion_minutos: "",
+    instrucciones: "",
+  });
+
+  useEffect(() => {
+    const fetchData = async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        router.push("/auth");
+        return;
+      }
+
+      const { data: profileData } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .single();
+
+      if (profileData) {
+        if (profileData.role !== "admin") {
+          router.push("/auth");
+          return;
+        }
+        setProfile(profileData);
+      }
+
+      const { data: usuariosData } = await supabase
+        .from("profiles")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (usuariosData) {
+        setUsuarios(usuariosData);
+      }
+
+      const { data: actividadesData } = await supabase
+        .from("actividades")
+        .select("*")
+        .order("titulo");
+
+      if (actividadesData) {
+        setActividades(actividadesData);
+      }
+
+      setLoading(false);
+    };
+
+    fetchData();
+  }, []);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    router.push("/auth");
+  };
+
+  const handleSaveActividad = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (editingActividad) {
+      const { error } = await supabase
+        .from("actividades")
+        .update({
+          titulo: actividadForm.titulo,
+          descripcion: actividadForm.descripcion,
+          tipo: actividadForm.tipo,
+          duracion_minutos: parseInt(actividadForm.duracion_minutos) || null,
+          instrucciones: actividadForm.instrucciones,
+        })
+        .eq("id", editingActividad.id);
+
+      if (error) {
+        toast.error("Error al actualizar actividad");
+        return;
+      }
+      toast.success("Actividad actualizada");
+    } else {
+      const { error } = await supabase.from("actividades").insert({
+        titulo: actividadForm.titulo,
+        descripcion: actividadForm.descripcion,
+        tipo: actividadForm.tipo,
+        duracion_minutos: parseInt(actividadForm.duracion_minutos) || null,
+        instrucciones: actividadForm.instrucciones,
+      });
+
+      if (error) {
+        toast.error("Error al crear actividad");
+        return;
+      }
+      toast.success("Actividad creada");
+    }
+
+    setShowActividadModal(false);
+    setEditingActividad(null);
+    setActividadForm({
+      titulo: "",
+      descripcion: "",
+      tipo: "",
+      duracion_minutos: "",
+      instrucciones: "",
+    });
+
+    const { data: actividadesData } = await supabase
+      .from("actividades")
+      .select("*")
+      .order("titulo");
+
+    if (actividadesData) {
+      setActividades(actividadesData);
+    }
+  };
+
+  const handleDeleteActividad = async (id: string) => {
+    if (!confirm("¿Estás seguro de eliminar esta actividad?")) return;
+
+    const { error } = await supabase.from("actividades").delete().eq("id", id);
+
+    if (error) {
+      toast.error("Error al eliminar actividad");
+      return;
+    }
+
+    toast.success("Actividad eliminada");
+    setActividades(actividades.filter((a) => a.id !== id));
+  };
+
+  const handleDeleteUsuario = async (id: string, email: string) => {
+    if (email === "admin@ansiedad.com") {
+      toast.error("No puedes eliminar al administrador principal");
+      return;
+    }
+
+    if (!confirm("¿Estás seguro de eliminar este usuario?")) return;
+
+    const { error } = await supabase.from("profiles").delete().eq("id", id);
+
+    if (error) {
+      toast.error("Error al eliminar usuario");
+      return;
+    }
+
+    toast.success("Usuario eliminado");
+    setUsuarios(usuarios.filter((u) => u.id !== id));
+  };
+
+  const filteredUsuarios = filterRole === "todos" 
+    ? usuarios 
+    : usuarios.filter((u) => u.role === filterRole);
+
+  const stats = {
+    total: usuarios.length,
+    estudiantes: usuarios.filter((u) => u.role === "estudiante").length,
+    psicologos: usuarios.filter((u) => u.role === "psicologo").length,
+    admins: usuarios.filter((u) => u.role === "admin").length,
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen gradient-bg flex items-center justify-center">
+        <div className="text-white text-xl animate-pulse">Cargando panel de administración...</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <nav className="bg-gradient-to-r from-[#1a1a2e] to-[#16213e] p-4 shadow-lg">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-[#3BB4C1] rounded-xl flex items-center justify-center">
+              <Brain className="w-6 h-6 text-white" />
+            </div>
+            <span className="text-xl font-bold text-white">MindCare</span>
+            <span className="ml-2 px-3 py-1 bg-red-500/20 text-red-400 rounded-full text-sm flex items-center gap-1">
+              <Shield className="w-4 h-4" />
+              Admin
+            </span>
+          </div>
+          <div className="flex items-center gap-4">
+            <div className="text-right text-white hidden sm:block">
+              <p className="font-semibold">{profile?.nombres} {profile?.apellidos}</p>
+              <p className="text-sm text-white/70">Administrador</p>
+            </div>
+            <button onClick={handleLogout} className="p-2 bg-white/10 rounded-lg hover:bg-white/20 transition-colors">
+              <LogOut className="w-5 h-5 text-white" />
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      <main className="max-w-7xl mx-auto p-6">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+          <div className="bg-white rounded-2xl p-6 card-shadow">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-[#3BB4C1]/10 rounded-xl flex items-center justify-center">
+                <Users className="w-6 h-6 text-[#3BB4C1]" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-gray-800">{stats.total}</p>
+                <p className="text-gray-500 text-sm">Total usuarios</p>
+              </div>
+            </div>
+          </div>
+          <div className="bg-white rounded-2xl p-6 card-shadow">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center">
+                <Users className="w-6 h-6 text-blue-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-gray-800">{stats.estudiantes}</p>
+                <p className="text-gray-500 text-sm">Estudiantes</p>
+              </div>
+            </div>
+          </div>
+          <div className="bg-white rounded-2xl p-6 card-shadow">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-[#9B8AC4]/20 rounded-xl flex items-center justify-center">
+                <UserCog className="w-6 h-6 text-[#9B8AC4]" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-gray-800">{stats.psicologos}</p>
+                <p className="text-gray-500 text-sm">Psicólogos</p>
+              </div>
+            </div>
+          </div>
+          <div className="bg-white rounded-2xl p-6 card-shadow">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center">
+                <ClipboardList className="w-6 h-6 text-green-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-gray-800">{actividades.length}</p>
+                <p className="text-gray-500 text-sm">Actividades</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl card-shadow overflow-hidden">
+          <div className="flex border-b">
+            <button
+              onClick={() => setActiveTab("usuarios")}
+              className={`flex-1 py-4 px-6 font-semibold transition-colors ${
+                activeTab === "usuarios" ? "text-[#3BB4C1] border-b-2 border-[#3BB4C1] bg-[#3BB4C1]/5" : "text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              <Users className="w-5 h-5 inline mr-2" />
+              Gestión de Usuarios
+            </button>
+            <button
+              onClick={() => setActiveTab("actividades")}
+              className={`flex-1 py-4 px-6 font-semibold transition-colors ${
+                activeTab === "actividades" ? "text-[#3BB4C1] border-b-2 border-[#3BB4C1] bg-[#3BB4C1]/5" : "text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              <ClipboardList className="w-5 h-5 inline mr-2" />
+              Gestión de Actividades
+            </button>
+          </div>
+
+          <div className="p-6">
+            {activeTab === "usuarios" && (
+              <div>
+                <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center gap-2">
+                    <span className="text-gray-600 font-medium">Filtrar por:</span>
+                    <select
+                      className="input-style max-w-[180px]"
+                      value={filterRole}
+                      onChange={(e) => setFilterRole(e.target.value)}
+                    >
+                      <option value="todos">Todos</option>
+                      <option value="estudiante">Estudiantes</option>
+                      <option value="psicologo">Psicólogos</option>
+                      <option value="admin">Administradores</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b">
+                        <th className="text-left py-3 px-4 font-semibold text-gray-600">Usuario</th>
+                        <th className="text-left py-3 px-4 font-semibold text-gray-600">Rol</th>
+                        <th className="text-left py-3 px-4 font-semibold text-gray-600">Código</th>
+                        <th className="text-left py-3 px-4 font-semibold text-gray-600">Info</th>
+                        <th className="text-left py-3 px-4 font-semibold text-gray-600">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredUsuarios.map((user) => (
+                        <tr key={user.id} className="border-b hover:bg-gray-50">
+                          <td className="py-3 px-4">
+                            <div>
+                              <p className="font-semibold text-gray-800">{user.nombres} {user.apellidos}</p>
+                              <p className="text-sm text-gray-500">{user.email}</p>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                              user.role === "admin" ? "bg-red-100 text-red-700" :
+                              user.role === "psicologo" ? "bg-purple-100 text-purple-700" :
+                              "bg-blue-100 text-blue-700"
+                            }`}>
+                              {user.role}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-gray-600">{user.codigo_generado}</td>
+                          <td className="py-3 px-4">
+                            {user.role === "estudiante" && (
+                              <div className="text-sm">
+                                <p className="text-gray-600">{user.carrera}</p>
+                                {user.nivel_ansiedad_inicial && (
+                                  <span className={`px-2 py-0.5 rounded text-xs ${nivelAnsiedadColors[user.nivel_ansiedad_inicial]}`}>
+                                    Ansiedad: {user.nivel_ansiedad_inicial}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {user.role === "psicologo" && (
+                              <p className="text-sm text-gray-600">{user.especialidad}</p>
+                            )}
+                          </td>
+                          <td className="py-3 px-4">
+                            {user.email !== "admin@ansiedad.com" && (
+                              <button
+                                onClick={() => handleDeleteUsuario(user.id, user.email)}
+                                className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                              >
+                                <Trash2 className="w-5 h-5" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "actividades" && (
+              <div>
+                <div className="flex justify-end mb-6">
+                  <button
+                    onClick={() => {
+                      setEditingActividad(null);
+                      setActividadForm({
+                        titulo: "",
+                        descripcion: "",
+                        tipo: "",
+                        duracion_minutos: "",
+                        instrucciones: "",
+                      });
+                      setShowActividadModal(true);
+                    }}
+                    className="btn-primary flex items-center gap-2"
+                  >
+                    <Plus className="w-5 h-5" />
+                    Nueva Actividad
+                  </button>
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-4">
+                  {actividades.map((act) => (
+                    <div key={act.id} className="p-4 rounded-xl border border-gray-100 hover:border-[#3BB4C1]/30 transition-colors">
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <h3 className="font-bold text-gray-800">{act.titulo}</h3>
+                          <p className="text-sm text-gray-500 mt-1">{act.descripcion}</p>
+                          <div className="flex items-center gap-3 mt-3">
+                            <span className="px-2 py-1 bg-[#3BB4C1]/10 text-[#3BB4C1] rounded text-xs font-medium">{act.tipo}</span>
+                            {act.duracion_minutos && (
+                              <span className="text-xs text-gray-500">{act.duracion_minutos} min</span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => {
+                              setEditingActividad(act);
+                              setActividadForm({
+                                titulo: act.titulo,
+                                descripcion: act.descripcion,
+                                tipo: act.tipo,
+                                duracion_minutos: act.duracion_minutos?.toString() || "",
+                                instrucciones: act.instrucciones || "",
+                              });
+                              setShowActividadModal(true);
+                            }}
+                            className="p-2 text-[#3BB4C1] hover:bg-[#3BB4C1]/10 rounded-lg transition-colors"
+                          >
+                            <Edit className="w-5 h-5" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteActividad(act.id)}
+                            className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                          >
+                            <Trash2 className="w-5 h-5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+
+      {showActividadModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-lg">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-xl font-bold text-gray-800">
+                {editingActividad ? "Editar Actividad" : "Nueva Actividad"}
+              </h2>
+              <button onClick={() => setShowActividadModal(false)} className="text-gray-400 hover:text-gray-600">
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveActividad} className="space-y-4">
+              <div>
+                <label className="block text-gray-700 font-medium mb-2">Título</label>
+                <input
+                  type="text"
+                  className="input-style"
+                  value={actividadForm.titulo}
+                  onChange={(e) => setActividadForm({ ...actividadForm, titulo: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-gray-700 font-medium mb-2">Descripción</label>
+                <textarea
+                  className="input-style min-h-[80px]"
+                  value={actividadForm.descripcion}
+                  onChange={(e) => setActividadForm({ ...actividadForm, descripcion: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-gray-700 font-medium mb-2">Tipo</label>
+                  <select
+                    className="input-style"
+                    value={actividadForm.tipo}
+                    onChange={(e) => setActividadForm({ ...actividadForm, tipo: e.target.value })}
+                    required
+                  >
+                    <option value="">Seleccionar tipo</option>
+                    <option value="relajacion">Relajación</option>
+                    <option value="meditacion">Meditación</option>
+                    <option value="escritura">Escritura</option>
+                    <option value="ejercicio">Ejercicio</option>
+                    <option value="mindfulness">Mindfulness</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-gray-700 font-medium mb-2">Duración (min)</label>
+                  <input
+                    type="number"
+                    className="input-style"
+                    value={actividadForm.duracion_minutos}
+                    onChange={(e) => setActividadForm({ ...actividadForm, duracion_minutos: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-gray-700 font-medium mb-2">Instrucciones</label>
+                <textarea
+                  className="input-style min-h-[100px]"
+                  value={actividadForm.instrucciones}
+                  onChange={(e) => setActividadForm({ ...actividadForm, instrucciones: e.target.value })}
+                />
+              </div>
+              <button type="submit" className="w-full btn-primary">
+                {editingActividad ? "Guardar Cambios" : "Crear Actividad"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
