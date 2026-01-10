@@ -77,8 +77,10 @@ interface ActividadAsignada {
   id: string;
   fecha_inicio: string;
   fecha_entrega: string;
+  hora_entrega: string;
   estado: string;
   nota: number | null;
+  nota_incumplimiento: string | null;
   observacion_clinica: string | null;
   estudiante: {
     nombres: string;
@@ -164,12 +166,14 @@ export default function PsicologoDashboard() {
       fecha_inicio: "",
       hora_inicio: "",
       fecha_entrega: "",
+      hora_entrega: "23:59",
       descripcion_personalizada: "",
     });
 
     const [evaluateForm, setEvaluateForm] = useState({
       nota: "",
       observacion_clinica: "",
+      nota_incumplimiento: "",
     });
 
     const fetchData = async () => {
@@ -218,7 +222,15 @@ export default function PsicologoDashboard() {
         .order("created_at", { ascending: false });
 
       if (asignadasData) {
-        setActividadesAsignadas(asignadasData);
+        const now = new Date();
+        const updatedData = asignadasData.map((act: ActividadAsignada) => {
+          const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
+          if (act.estado === "pendiente" && now > deadline) {
+            return { ...act, estado: "vencida" };
+          }
+          return act;
+        });
+        setActividadesAsignadas(updatedData);
       }
 
       const { data: citasData } = await supabase
@@ -330,15 +342,16 @@ export default function PsicologoDashboard() {
 
     if (!user) return;
 
-    const { error } = await supabase.from("actividades_asignadas").insert({
-      actividad_id: assignForm.actividad_id,
-      estudiante_id: assignForm.estudiante_id,
-      psicologo_id: user.id,
-      fecha_inicio: assignForm.fecha_inicio,
-      hora_inicio: assignForm.hora_inicio || null,
-      fecha_entrega: assignForm.fecha_entrega,
-      descripcion_personalizada: assignForm.descripcion_personalizada,
-    });
+const { error } = await supabase.from("actividades_asignadas").insert({
+        actividad_id: assignForm.actividad_id,
+        estudiante_id: assignForm.estudiante_id,
+        psicologo_id: user.id,
+        fecha_inicio: assignForm.fecha_inicio,
+        hora_inicio: assignForm.hora_inicio || null,
+        fecha_entrega: assignForm.fecha_entrega,
+        hora_entrega: assignForm.hora_entrega || "23:59:00",
+        descripcion_personalizada: assignForm.descripcion_personalizada,
+      });
 
     if (error) {
       toast.error("Error al asignar actividad");
@@ -347,14 +360,15 @@ export default function PsicologoDashboard() {
 
     toast.success("Actividad asignada exitosamente");
     setShowAssignModal(false);
-    setAssignForm({
-      actividad_id: "",
-      estudiante_id: "",
-      fecha_inicio: "",
-      hora_inicio: "",
-      fecha_entrega: "",
-      descripcion_personalizada: "",
-    });
+setAssignForm({
+        actividad_id: "",
+        estudiante_id: "",
+        fecha_inicio: "",
+        hora_inicio: "",
+        fecha_entrega: "",
+        hora_entrega: "23:59",
+        descripcion_personalizada: "",
+      });
 
     const { data: asignadasData } = await supabase
       .from("actividades_asignadas")
@@ -377,6 +391,7 @@ export default function PsicologoDashboard() {
       .update({
         nota: parseFloat(evaluateForm.nota),
         observacion_clinica: evaluateForm.observacion_clinica,
+        nota_incumplimiento: evaluateForm.nota_incumplimiento || null,
         estado: "evaluada",
       })
       .eq("id", selectedActividadAsignada.id);
@@ -388,7 +403,7 @@ export default function PsicologoDashboard() {
 
     toast.success("Actividad evaluada exitosamente");
     setShowEvaluateModal(false);
-    setEvaluateForm({ nota: "", observacion_clinica: "" });
+    setEvaluateForm({ nota: "", observacion_clinica: "", nota_incumplimiento: "" });
 
     const {
       data: { user },
@@ -401,7 +416,15 @@ export default function PsicologoDashboard() {
         .order("created_at", { ascending: false });
 
       if (asignadasData) {
-        setActividadesAsignadas(asignadasData);
+        const now = new Date();
+        const updatedData = asignadasData.map((act: ActividadAsignada) => {
+          const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
+          if (act.estado === "pendiente" && now > deadline) {
+            return { ...act, estado: "vencida" };
+          }
+          return act;
+        });
+        setActividadesAsignadas(updatedData);
       }
     }
   };
@@ -644,33 +667,37 @@ export default function PsicologoDashboard() {
                               <p className="text-sm text-gray-500">
                                 Estudiante: {act.estudiante?.nombres} {act.estudiante?.apellidos}
                               </p>
-                              <p className="text-xs text-gray-400 mt-1">
-                                Entrega: {new Date(act.fecha_entrega).toLocaleDateString("es-ES")}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-3">
-                              <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                                act.estado === "evaluada" ? "bg-green-100 text-green-700" :
-                                act.estado === "completada" ? "bg-blue-100 text-blue-700" :
-                                act.estado === "en_progreso" ? "bg-yellow-100 text-yellow-700" :
-                                "bg-gray-100 text-gray-700"
-                              }`}>
-                                {act.estado}
-                              </span>
-                              {act.nota !== null && (
-                                <span className="font-bold text-[#3BB4C1]">{act.nota}/10</span>
-                              )}
-                              {(act.estado === "completada" || act.estado === "en_progreso") && act.estado !== "evaluada" && (
-                                <button
-                                  onClick={() => {
-                                    setSelectedActividadAsignada(act);
-                                    setShowEvaluateModal(true);
-                                  }}
-                                  className="px-3 py-1 bg-[#3BB4C1] text-white rounded-lg text-sm font-medium hover:bg-[#2A9BA7]"
-                                >
-                                  Evaluar
-                                </button>
-                              )}
+<p className="text-xs text-gray-400 mt-1">
+                                  Entrega: {new Date(act.fecha_entrega).toLocaleDateString("es-ES")} - {act.hora_entrega?.slice(0, 5) || "23:59"}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-3">
+                                <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                                  act.estado === "evaluada" ? "bg-green-100 text-green-700" :
+                                  act.estado === "completada" ? "bg-blue-100 text-blue-700" :
+                                  act.estado === "en_progreso" ? "bg-yellow-100 text-yellow-700" :
+                                  act.estado === "vencida" ? "bg-red-100 text-red-700" :
+                                  "bg-gray-100 text-gray-700"
+                                }`}>
+                                  {act.estado === "vencida" ? "NO REALIZADA" : act.estado}
+                                </span>
+                                {act.nota !== null && (
+                                  <span className="font-bold text-[#3BB4C1]">{act.nota}/10</span>
+                                )}
+                                {act.nota_incumplimiento && (
+                                  <span className="text-xs text-red-500 italic" title="Nota de incumplimiento">({act.nota_incumplimiento})</span>
+                                )}
+                                {(act.estado === "completada" || act.estado === "en_progreso" || act.estado === "vencida") && act.estado !== "evaluada" && (
+                                  <button
+                                    onClick={() => {
+                                      setSelectedActividadAsignada(act);
+                                      setShowEvaluateModal(true);
+                                    }}
+                                    className="px-3 py-1 bg-[#3BB4C1] text-white rounded-lg text-sm font-medium hover:bg-[#2A9BA7]"
+                                  >
+                                    Evaluar
+                                  </button>
+                                )}
                             </div>
                           </div>
                         </div>
@@ -842,16 +869,27 @@ export default function PsicologoDashboard() {
                     />
                   </div>
                 </div>
-                <div>
-                  <label className="block text-gray-700 font-medium mb-2">Fecha de entrega</label>
-                  <input
-                    type="date"
-                    className="input-style"
-                    value={assignForm.fecha_entrega}
-                    onChange={(e) => setAssignForm({ ...assignForm, fecha_entrega: e.target.value })}
-                    required
-                  />
-                </div>
+<div>
+                    <label className="block text-gray-700 font-medium mb-2">Fecha de entrega</label>
+                    <input
+                      type="date"
+                      className="input-style"
+                      value={assignForm.fecha_entrega}
+                      onChange={(e) => setAssignForm({ ...assignForm, fecha_entrega: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-gray-700 font-medium mb-2">Hora límite de entrega</label>
+                    <input
+                      type="time"
+                      className="input-style"
+                      value={assignForm.hora_entrega}
+                      onChange={(e) => setAssignForm({ ...assignForm, hora_entrega: e.target.value })}
+                      required
+                    />
+                    <p className="text-xs text-gray-400 mt-1">Después de esta hora la actividad se marcará como no realizada</p>
+                  </div>
                 <div>
                   <label className="block text-gray-700 font-medium mb-2">Descripción personalizada</label>
                   <textarea
@@ -1076,16 +1114,27 @@ export default function PsicologoDashboard() {
                   required
                 />
               </div>
-              <div>
-                <label className="block text-gray-700 font-medium mb-2">Observación Clínica</label>
-                <textarea
-                  className="input-style min-h-[120px]"
-                  placeholder="Observaciones sobre el desempeño del estudiante..."
-                  value={evaluateForm.observacion_clinica}
-                  onChange={(e) => setEvaluateForm({ ...evaluateForm, observacion_clinica: e.target.value })}
-                />
-              </div>
-              <button type="submit" className="w-full btn-primary">
+<div>
+                  <label className="block text-gray-700 font-medium mb-2">Observación Clínica</label>
+                  <textarea
+                    className="input-style min-h-[120px]"
+                    placeholder="Observaciones sobre el desempeño del estudiante..."
+                    value={evaluateForm.observacion_clinica}
+                    onChange={(e) => setEvaluateForm({ ...evaluateForm, observacion_clinica: e.target.value })}
+                  />
+                </div>
+                {selectedActividadAsignada?.estado === "vencida" && (
+                  <div className="p-4 bg-red-50 rounded-xl border border-red-100">
+                    <label className="block text-red-700 font-medium mb-2">Nota de Incumplimiento (solo visible para ti y admin)</label>
+                    <textarea
+                      className="input-style min-h-[80px] border-red-200"
+                      placeholder="Razón del incumplimiento, comportamiento observado..."
+                      value={evaluateForm.nota_incumplimiento}
+                      onChange={(e) => setEvaluateForm({ ...evaluateForm, nota_incumplimiento: e.target.value })}
+                    />
+                  </div>
+                )}
+                <button type="submit" className="w-full btn-primary">
                 Guardar Evaluación
               </button>
             </form>

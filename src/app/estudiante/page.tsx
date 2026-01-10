@@ -53,6 +53,7 @@ interface Actividad {
   id: string;
   fecha_inicio: string;
   fecha_entrega: string;
+  hora_entrega: string;
   estado: string;
   descripcion_personalizada: string;
   actividad: {
@@ -88,6 +89,20 @@ const motivationalMessages = [
   "Eres más fuerte de lo que crees.",
   "Tómate un momento para respirar profundo.",
   "Celebra tus pequeños logros de hoy.",
+  "Tu esfuerzo de hoy construye el éxito de mañana.",
+  "Cada paso cuenta, por pequeño que sea.",
+  "Confía en ti, tienes todo lo que necesitas.",
+  "Hoy es un buen día para ser amable contigo mismo.",
+  "Tu progreso importa más que la perfección.",
+  "Respira hondo. Lo estás haciendo bien.",
+  "Mereces sentirte en paz.",
+  "No estás solo/a en este camino.",
+  "Tu salud mental es una prioridad, no un lujo.",
+  "Permítete descansar cuando lo necesites.",
+  "Cada momento difícil te hace más resiliente.",
+  "Está bien pedir ayuda cuando la necesitas.",
+  "Tu valor no depende de tu productividad.",
+  "Hoy puedes empezar de nuevo, siempre.",
 ];
 
 export default function EstudianteDashboard() {
@@ -103,6 +118,7 @@ export default function EstudianteDashboard() {
   const [savingEmotion, setSavingEmotion] = useState(false);
   const [showAppointmentModal, setShowAppointmentModal] = useState(false);
   const [activeActivity, setActiveActivity] = useState<Actividad | null>(null);
+  const [motivationalMessage, setMotivationalMessage] = useState("");
 
   const fetchData = useCallback(async () => {
     const {
@@ -131,9 +147,17 @@ export default function EstudianteDashboard() {
       .eq("estudiante_id", user.id)
       .order("fecha_entrega", { ascending: true });
 
-    if (actividadesData) {
-      setActividades(actividadesData);
-    }
+if (actividadesData) {
+        const now = new Date();
+        const processedActividades = actividadesData.map((act: Actividad) => {
+          const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
+          if (act.estado === "pendiente" && now > deadline) {
+            return { ...act, estado: "vencida" };
+          }
+          return act;
+        });
+        setActividades(processedActividades);
+      }
 
     const { data: citasData } = await supabase
       .from("citas")
@@ -174,6 +198,7 @@ export default function EstudianteDashboard() {
 
   useEffect(() => {
     fetchData();
+    setMotivationalMessage(motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)]);
   }, [fetchData]);
 
   const handleEmotionSelect = async (emotionId: string) => {
@@ -290,7 +315,7 @@ export default function EstudianteDashboard() {
                 ¡Hola, {profile?.nombres}! 👋
               </h1>
               <p className="text-lg md:text-xl text-white/90 font-medium max-w-2xl">
-                "{motivationalMessages[Math.floor(Date.now() / 86400000) % motivationalMessages.length]}"
+                "{motivationalMessage}"
               </p>
               <div className="flex flex-wrap gap-3 pt-2 justify-center md:justify-start">
                 <button 
@@ -369,48 +394,62 @@ export default function EstudianteDashboard() {
                 <p className="text-lg font-medium">No tienes actividades asignadas</p>
               </div>
             ) : (
-              <div className="space-y-4">
-                {actividades.map((act) => (
-                  <div
-                    key={act.id}
-                    onClick={() => act.estado !== "completada" && setActiveActivity(act)}
-                    className={`group p-6 rounded-2xl border-2 transition-all duration-300 flex items-center justify-between gap-4 ${
-                      act.estado !== "completada" 
-                        ? "border-slate-50 hover:border-teal-100 hover:bg-teal-50/30 cursor-pointer" 
-                        : "border-slate-50 opacity-60 bg-slate-50/50"
-                    }`}
-                  >
-                    <div className="flex-1">
-                      <h3 className="text-lg font-bold text-slate-800 group-hover:text-[#3BB4C1] transition-colors">
-                        {act.actividad?.titulo}
-                      </h3>
-                      <p className="text-sm text-slate-500 font-medium mt-1">
-                        {act.actividad?.descripcion}
-                      </p>
-                      <div className="flex items-center gap-2 mt-4 text-slate-400 text-xs font-bold uppercase tracking-wider">
-                        <Calendar className="w-3.5 h-3.5" />
-                        <span>Entrega: {new Date(act.fecha_entrega).toLocaleDateString("es-ES")}</span>
+<div className="space-y-4">
+                  {actividades.map((act) => {
+                    const isVencida = act.estado === "vencida";
+                    const isCompletada = act.estado === "completada";
+                    const canInteract = !isCompletada && !isVencida;
+                    
+                    return (
+                    <div
+                      key={act.id}
+                      onClick={() => canInteract && setActiveActivity(act)}
+                      className={`group p-6 rounded-2xl border-2 transition-all duration-300 flex items-center justify-between gap-4 ${
+                        isVencida
+                          ? "border-red-200 bg-red-50/50 cursor-not-allowed"
+                          : isCompletada
+                          ? "border-slate-50 opacity-60 bg-slate-50/50"
+                          : "border-slate-50 hover:border-teal-100 hover:bg-teal-50/30 cursor-pointer"
+                      }`}
+                    >
+                      <div className="flex-1">
+                        <h3 className={`text-lg font-bold transition-colors ${
+                          isVencida ? "text-red-700" : "text-slate-800 group-hover:text-[#3BB4C1]"
+                        }`}>
+                          {act.actividad?.titulo}
+                        </h3>
+                        <p className={`text-sm font-medium mt-1 ${isVencida ? "text-red-500" : "text-slate-500"}`}>
+                          {act.actividad?.descripcion}
+                        </p>
+                        <div className={`flex items-center gap-2 mt-4 text-xs font-bold uppercase tracking-wider ${
+                          isVencida ? "text-red-400" : "text-slate-400"
+                        }`}>
+                          <Calendar className="w-3.5 h-3.5" />
+                          <span>Entrega: {new Date(act.fecha_entrega).toLocaleDateString("es-ES")} - {act.hora_entrega?.slice(0, 5) || "23:59"}</span>
+                        </div>
+                      </div>
+                      
+                      <div className="flex flex-col items-end gap-3">
+                        <span className={`px-4 py-1.5 rounded-full text-xs font-bold tracking-wide uppercase ${
+                          act.estado === "completada"
+                            ? "bg-green-100 text-green-600"
+                            : act.estado === "en_progreso"
+                            ? "bg-amber-100 text-amber-600"
+                            : isVencida
+                            ? "bg-red-100 text-red-600"
+                            : "bg-slate-100 text-slate-500"
+                        }`}>
+                          {isVencida ? "NO REALIZADA" : act.estado.replace("_", " ")}
+                        </span>
+                        {canInteract && (
+                          <div className="w-8 h-8 rounded-full bg-white border border-slate-100 flex items-center justify-center group-hover:bg-[#3BB4C1] group-hover:border-[#3BB4C1] group-hover:text-white transition-all shadow-sm">
+                            <ChevronRight className="w-5 h-5" />
+                          </div>
+                        )}
                       </div>
                     </div>
-                    
-                    <div className="flex flex-col items-end gap-3">
-                      <span className={`px-4 py-1.5 rounded-full text-xs font-bold tracking-wide uppercase ${
-                        act.estado === "completada"
-                          ? "bg-green-100 text-green-600"
-                          : act.estado === "en_progreso"
-                          ? "bg-amber-100 text-amber-600"
-                          : "bg-slate-100 text-slate-500"
-                      }`}>
-                        {act.estado.replace("_", " ")}
-                      </span>
-                      {act.estado !== "completada" && (
-                        <div className="w-8 h-8 rounded-full bg-white border border-slate-100 flex items-center justify-center group-hover:bg-[#3BB4C1] group-hover:border-[#3BB4C1] group-hover:text-white transition-all shadow-sm">
-                          <ChevronRight className="w-5 h-5" />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                    );
+                  })}
               </div>
             )}
           </div>

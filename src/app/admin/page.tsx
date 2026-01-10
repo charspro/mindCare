@@ -15,6 +15,8 @@ import {
   Edit,
   X,
   Shield,
+  AlertTriangle,
+  Calendar,
 } from "lucide-react";
 
 interface Profile {
@@ -40,6 +42,26 @@ interface Actividad {
   instrucciones: string;
 }
 
+interface ActividadAsignada {
+  id: string;
+  fecha_entrega: string;
+  hora_entrega: string;
+  estado: string;
+  nota: number | null;
+  nota_incumplimiento: string | null;
+  estudiante: {
+    nombres: string;
+    apellidos: string;
+  };
+  actividad: {
+    titulo: string;
+  };
+  psicologo: {
+    nombres: string;
+    apellidos: string;
+  };
+}
+
 const nivelAnsiedadColors: Record<string, string> = {
   bajo: "bg-green-100 text-green-700",
   moderado: "bg-yellow-100 text-yellow-700",
@@ -53,8 +75,9 @@ export default function AdminDashboard() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [usuarios, setUsuarios] = useState<Profile[]>([]);
   const [actividades, setActividades] = useState<Actividad[]>([]);
+  const [actividadesAsignadas, setActividadesAsignadas] = useState<ActividadAsignada[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"usuarios" | "actividades">("usuarios");
+  const [activeTab, setActiveTab] = useState<"usuarios" | "actividades" | "incumplimientos">("usuarios");
   const [filterRole, setFilterRole] = useState<string>("todos");
   const [showActividadModal, setShowActividadModal] = useState(false);
   const [editingActividad, setEditingActividad] = useState<Actividad | null>(null);
@@ -110,6 +133,23 @@ export default function AdminDashboard() {
 
       if (actividadesData) {
         setActividades(actividadesData);
+      }
+
+      const { data: asignadasData } = await supabase
+        .from("actividades_asignadas")
+        .select("*, estudiante:estudiante_id(nombres, apellidos), actividad:actividad_id(titulo), psicologo:psicologo_id(nombres, apellidos)")
+        .order("fecha_entrega", { ascending: false });
+
+      if (asignadasData) {
+        const now = new Date();
+        const processedData = asignadasData.map((act: ActividadAsignada) => {
+          const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
+          if (act.estado === "pendiente" && now > deadline) {
+            return { ...act, estado: "vencida" };
+          }
+          return act;
+        });
+        setActividadesAsignadas(processedData);
       }
 
       setLoading(false);
@@ -322,16 +362,25 @@ export default function AdminDashboard() {
               <Users className="w-5 h-5 inline mr-2" />
               Gestión de Usuarios
             </button>
-            <button
-              onClick={() => setActiveTab("actividades")}
-              className={`flex-1 py-4 px-6 font-semibold transition-colors ${
-                activeTab === "actividades" ? "text-[#3BB4C1] border-b-2 border-[#3BB4C1] bg-[#3BB4C1]/5" : "text-gray-500 hover:text-gray-700"
-              }`}
-            >
-              <ClipboardList className="w-5 h-5 inline mr-2" />
-              Gestión de Actividades
-            </button>
-          </div>
+<button
+                onClick={() => setActiveTab("actividades")}
+                className={`flex-1 py-4 px-6 font-semibold transition-colors ${
+                  activeTab === "actividades" ? "text-[#3BB4C1] border-b-2 border-[#3BB4C1] bg-[#3BB4C1]/5" : "text-gray-500 hover:text-gray-700"
+                }`}
+              >
+                <ClipboardList className="w-5 h-5 inline mr-2" />
+                Gestión de Actividades
+              </button>
+              <button
+                onClick={() => setActiveTab("incumplimientos")}
+                className={`flex-1 py-4 px-6 font-semibold transition-colors ${
+                  activeTab === "incumplimientos" ? "text-red-500 border-b-2 border-red-500 bg-red-50" : "text-gray-500 hover:text-gray-700"
+                }`}
+              >
+                <AlertTriangle className="w-5 h-5 inline mr-2" />
+                Incumplimientos ({actividadesAsignadas.filter(a => a.estado === "vencida" || a.nota_incumplimiento).length})
+              </button>
+            </div>
 
           <div className="p-6">
             {activeTab === "usuarios" && (
@@ -478,12 +527,69 @@ export default function AdminDashboard() {
                       </div>
                     </div>
                   ))}
+</div>
                 </div>
-              </div>
-            )}
+              )}
+
+              {activeTab === "incumplimientos" && (
+                <div>
+                  <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <AlertTriangle className="w-5 h-5 text-red-500" />
+                    Actividades Vencidas e Incumplimientos
+                  </h3>
+                  {actividadesAsignadas.filter(a => a.estado === "vencida" || a.nota_incumplimiento).length === 0 ? (
+                    <div className="text-center py-12 text-gray-500">
+                      <AlertTriangle className="w-16 h-16 mx-auto mb-4 opacity-30" />
+                      <p>No hay incumplimientos registrados</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {actividadesAsignadas
+                        .filter(a => a.estado === "vencida" || a.nota_incumplimiento)
+                        .map((act) => (
+                          <div key={act.id} className="p-4 rounded-xl border-2 border-red-100 bg-red-50/30">
+                            <div className="flex items-start justify-between">
+                              <div className="flex-1">
+                                <h4 className="font-bold text-gray-800">{act.actividad?.titulo}</h4>
+                                <p className="text-sm text-gray-600">
+                                  Estudiante: <strong>{act.estudiante?.nombres} {act.estudiante?.apellidos}</strong>
+                                </p>
+                                <p className="text-sm text-gray-500">
+                                  Psicólogo: {act.psicologo?.nombres} {act.psicologo?.apellidos}
+                                </p>
+                                <div className="flex items-center gap-2 mt-2 text-xs text-gray-400">
+                                  <Calendar className="w-3.5 h-3.5" />
+                                  <span>Fecha límite: {new Date(act.fecha_entrega).toLocaleDateString("es-ES")} - {act.hora_entrega?.slice(0, 5) || "23:59"}</span>
+                                </div>
+                              </div>
+                              <div className="flex flex-col items-end gap-2">
+                                <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${
+                                  act.estado === "vencida" ? "bg-red-100 text-red-700" :
+                                  act.estado === "evaluada" ? "bg-green-100 text-green-700" :
+                                  "bg-gray-100 text-gray-700"
+                                }`}>
+                                  {act.estado === "vencida" ? "NO REALIZADA" : act.estado}
+                                </span>
+                                {act.nota !== null && (
+                                  <span className="font-bold text-gray-700">Nota: {act.nota}/10</span>
+                                )}
+                              </div>
+                            </div>
+                            {act.nota_incumplimiento && (
+                              <div className="mt-3 p-3 bg-red-100 rounded-lg border border-red-200">
+                                <p className="text-xs font-bold text-red-700 uppercase mb-1">Nota de Incumplimiento</p>
+                                <p className="text-sm text-red-800">{act.nota_incumplimiento}</p>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      </main>
+        </main>
 
       {showActividadModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
