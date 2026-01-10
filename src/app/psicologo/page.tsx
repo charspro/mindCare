@@ -8,6 +8,7 @@ import {
   Brain,
   LogOut,
   Users,
+  User,
     Calendar,
     ClipboardList,
     TrendingUp,

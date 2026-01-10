@@ -48,33 +48,52 @@ export function ActivityPlayer({
     }, 1000);
   };
 
-  const renderMedia = () => {
-    if (!url_recurso) {
-      return (
-        <div className="aspect-video bg-gray-100 rounded-3xl flex flex-col items-center justify-center border-2 border-dashed border-gray-200 text-gray-400 p-6 text-center">
-          {tipo_recurso === "imagen" && <ImageIcon className="w-16 h-16 mb-4" />}
-          {tipo_recurso === "audio" && <Music className="w-16 h-16 mb-4" />}
-          {tipo_recurso === "video" && <Video className="w-16 h-16 mb-4" />}
-          {!tipo_recurso && <Play className="w-16 h-16 mb-4" />}
-          <p className="font-medium text-lg">Sin recurso multimedia disponible</p>
-        </div>
-      );
-    }
+    const renderMedia = () => {
+      if (!url_recurso) {
+        return (
+          <div className="aspect-video bg-gray-100 rounded-3xl flex flex-col items-center justify-center border-2 border-dashed border-gray-200 text-gray-400 p-6 text-center">
+            {tipo_recurso === "imagen" && <ImageIcon className="w-16 h-16 mb-4" />}
+            {tipo_recurso === "audio" && <Music className="w-16 h-16 mb-4" />}
+            {tipo_recurso === "video" && <Video className="w-16 h-16 mb-4" />}
+            {!tipo_recurso && <Play className="w-16 h-16 mb-4" />}
+            <p className="font-medium text-lg">Sin recurso multimedia disponible</p>
+          </div>
+        );
+      }
 
-    switch (tipo_recurso) {
-      case "imagen":
-        return (
-          <div className="relative aspect-video rounded-3xl overflow-hidden shadow-lg border border-gray-100">
-            <img src={url_recurso} alt={titulo} className="w-full h-full object-cover" />
-          </div>
-        );
-      case "video":
-        return (
-          <div className="relative aspect-video rounded-3xl overflow-hidden shadow-lg border border-gray-100 bg-black">
-            <video src={url_recurso} controls className="w-full h-full" />
-          </div>
-        );
-      case "audio":
+      switch (tipo_recurso) {
+        case "imagen":
+          return (
+            <div className="relative aspect-video rounded-3xl overflow-hidden shadow-lg border border-gray-100">
+              <img src={url_recurso} alt={titulo} className="w-full h-full object-cover" />
+            </div>
+          );
+        case "video":
+          const isYouTube = url_recurso.includes("youtube.com") || url_recurso.includes("youtu.be");
+          if (isYouTube) {
+            let videoId = "";
+            if (url_recurso.includes("v=")) {
+              videoId = url_recurso.split("v=")[1].split("&")[0];
+            } else if (url_recurso.includes("youtu.be/")) {
+              videoId = url_recurso.split("youtu.be/")[1].split("?")[0];
+            }
+            return (
+              <div className="relative aspect-video rounded-3xl overflow-hidden shadow-lg border border-gray-100 bg-black">
+                <iframe
+                  src={`https://www.youtube.com/embed/${videoId}`}
+                  className="w-full h-full"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                ></iframe>
+              </div>
+            );
+          }
+          return (
+            <div className="relative aspect-video rounded-3xl overflow-hidden shadow-lg border border-gray-100 bg-black">
+              <video src={url_recurso} controls className="w-full h-full" />
+            </div>
+          );
+        case "audio":
         return (
           <div className="aspect-video bg-gradient-to-br from-teal-50 to-sky-50 rounded-3xl flex flex-col items-center justify-center p-8 border border-teal-100 shadow-inner">
             <div className="w-24 h-24 bg-white rounded-full flex items-center justify-center shadow-md mb-8 animate-pulse">
