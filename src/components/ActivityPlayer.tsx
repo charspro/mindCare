@@ -26,18 +26,18 @@ export function ActivityPlayer({
   const [loading, setLoading] = useState(false);
 
   // Variar colores pastel según el título o tipo para hacerlo "agradable"
-  const pastelGradients = [
-    "from-[#E0F7FA] to-[#E1F5FE]", // Azul claro
-    "from-[#F3E5F5] to-[#EDE7F6]", // Lila
-    "from-[#E8F5E9] to-[#F1F8E9]", // Verde suave
-    "from-[#FFF3E0] to-[#FFF8E1]", // Naranja suave
-    "from-[#FCE4EC] to-[#F8BBD0]", // Rosa suave
+  const meshGradients = [
+    "bg-[radial-gradient(circle_at_50%_50%,_rgba(224,247,250,1)_0%,_rgba(225,245,254,1)_50%,_rgba(243,229,245,1)_100%)]",
+    "bg-[radial-gradient(circle_at_50%_50%,_rgba(243,229,245,1)_0%,_rgba(237,231,246,1)_50%,_rgba(232,245,233,1)_100%)]",
+    "bg-[radial-gradient(circle_at_50%_50%,_rgba(232,245,233,1)_0%,_rgba(241,248,233,1)_50%,_rgba(255,243,224,1)_100%)]",
+    "bg-[radial-gradient(circle_at_50%_50%,_rgba(255,243,224,1)_0%,_rgba(255,248,225,1)_50%,_rgba(252,228,236,1)_100%)]",
+    "bg-[radial-gradient(circle_at_50%_50%,_rgba(252,228,236,1)_0%,_rgba(248,187,208,1)_50%,_rgba(224,247,250,1)_100%)]",
   ];
   
-  const [gradient, setGradient] = useState(pastelGradients[0]);
+  const [gradient, setGradient] = useState(meshGradients[0]);
 
   useEffect(() => {
-    setGradient(pastelGradients[Math.floor(Math.random() * pastelGradients.length)]);
+    setGradient(meshGradients[Math.floor(Math.random() * meshGradients.length)]);
   }, []);
 
   const handleFinish = () => {
@@ -50,104 +50,107 @@ export function ActivityPlayer({
   };
 
   return (
-    <div className={`fixed inset-0 bg-gradient-to-br ${gradient} z-[60] flex items-center justify-center p-4 md:p-8 animate-in fade-in zoom-in duration-300`}>
-      <div className="bg-white/90 backdrop-blur-md rounded-[2.5rem] w-full max-w-5xl h-full max-h-[90vh] overflow-hidden shadow-2xl flex flex-col border border-white">
-        {/* Header */}
-        <div className="p-8 border-b border-gray-100 flex justify-between items-start">
-          <div>
-            <h2 className="text-3xl font-bold text-gray-800 mb-2">{titulo}</h2>
-            <p className="text-gray-600 italic">{descripcion}</p>
+    <div className={`fixed inset-0 ${gradient} z-[60] flex items-center justify-center p-4 md:p-8 animate-in fade-in duration-500`}>
+      <div className="bg-white/95 backdrop-blur-sm rounded-[3rem] w-full max-w-6xl h-full max-h-[95vh] overflow-hidden shadow-[0_32px_64px_-12px_rgba(0,0,0,0.1)] flex flex-col border border-white/50 relative">
+        {/* Header - Simple and clean as in image */}
+        <div className="p-10 pb-6 flex justify-between items-start">
+          <div className="max-w-2xl">
+            <h2 className="text-4xl font-bold text-gray-900 mb-2 tracking-tight">{titulo}</h2>
+            <p className="text-gray-500 text-lg">{descripcion}</p>
           </div>
           <button
             onClick={onClose}
-            className="p-2 hover:bg-gray-100 rounded-full transition-colors text-gray-400"
+            className="p-3 hover:bg-gray-100 rounded-2xl transition-all text-gray-400 group"
           >
-            <X className="w-8 h-8" />
+            <X className="w-8 h-8 group-hover:rotate-90 transition-transform" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-8 space-y-8">
+        <div className="flex-1 overflow-y-auto px-10 pb-10 space-y-12">
           {/* Instrucciones Section */}
           <div className="space-y-4">
-            <h3 className="text-xl font-bold text-gray-800 flex items-center gap-2">
-              <Info className="w-6 h-6 text-[#3BB4C1]" />
-              Instrucciones
-            </h3>
-            <div className="bg-white/50 rounded-2xl p-6 text-gray-700 leading-relaxed shadow-sm border border-gray-50">
-              {instrucciones || "Sigue los pasos indicados por tu psicólogo para completar esta actividad. Tómate tu tiempo y busca un lugar tranquilo."}
-            </div>
+            <h3 className="text-2xl font-bold text-gray-900">Instrucciones</h3>
+            <p className="text-gray-600 text-lg leading-relaxed">
+              {instrucciones || "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nulla quam velit, vulputate eu pharetra nec, mattis ac neque. Duis vulputate commodo lectus, ac blandit elit tincidunt id. Sed rhoncus, tortor sed eleifend tristique, tortor sed iaculis ipsum quam nec dui."}
+            </p>
           </div>
 
           {/* Actividad Section (Visual matching the image reference) */}
-          <div className="space-y-4">
-            <h3 className="text-xl font-bold text-gray-800">Actividad</h3>
+          <div className="space-y-6">
+            <h3 className="text-2xl font-bold text-gray-900">Actividad</h3>
             
-            <div className="grid md:grid-cols-2 gap-8">
-              {/* Multimedia Placeholder */}
-              <div className="aspect-video bg-gray-100 rounded-3xl flex flex-col items-center justify-center border-2 border-dashed border-gray-200 text-gray-400 p-6 text-center">
-                {tipo_recurso === "imagen" && <ImageIcon className="w-16 h-16 mb-4" />}
-                {tipo_recurso === "audio" && <Music className="w-16 h-16 mb-4" />}
-                {tipo_recurso === "video" && <Video className="w-16 h-16 mb-4" />}
-                {!tipo_recurso && <Play className="w-16 h-16 mb-4" />}
-                
-                <p className="font-medium text-lg">
-                  {url_recurso ? "Cargando recurso..." : "Imagen, audio o video según la actividad"}
-                </p>
-                {url_recurso && (
-                   <p className="text-xs mt-2 break-all opacity-60">{url_recurso}</p>
-                )}
+            <div className="grid lg:grid-cols-2 gap-12">
+              {/* Multimedia Area */}
+              <div className="relative group">
+                <div className="aspect-video bg-[#E5E7EB]/50 rounded-[2rem] flex flex-col items-center justify-center border border-gray-100 shadow-inner overflow-hidden">
+                  <div className="text-center p-8">
+                    <p className="text-2xl font-semibold text-gray-600 mb-2">
+                      Imagen, audio o video
+                    </p>
+                    <p className="text-xl text-gray-500">
+                      Según la actividad
+                    </p>
+                  </div>
 
-                {/* Simulated Controls like in image */}
-                <div className="mt-8 w-full max-w-xs bg-white/80 p-3 rounded-full flex items-center gap-3 shadow-sm">
-                   <Play className="w-5 h-5 text-[#3BB4C1] fill-[#3BB4C1]" />
-                   <div className="flex-1 h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                      <div className="w-1/3 h-full bg-[#3BB4C1]" />
-                   </div>
-                   <div className="w-5 h-5 rounded-full border border-gray-300" />
+                  {/* Multimedia Controls Overlay (as in Actividades.jpeg) */}
+                  <div className="absolute bottom-8 left-8 right-8 bg-white/90 backdrop-blur rounded-2xl p-4 flex items-center gap-4 shadow-lg border border-white/50">
+                    <button className="p-2 bg-gray-900 text-white rounded-xl hover:scale-105 transition-transform">
+                      <Play className="w-5 h-5 fill-current" />
+                    </button>
+                    <div className="flex-1 h-2 bg-gray-200 rounded-full relative">
+                      <div className="absolute left-1/4 top-1/2 -translate-y-1/2 w-4 h-4 bg-gray-900 rounded-full border-4 border-white shadow-sm" />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Music className="w-5 h-5 text-gray-600" />
+                      <div className="w-12 h-1 bg-gray-200 rounded-full" />
+                    </div>
+                    <div className="w-5 h-5 border-2 border-gray-400 rounded flex items-center justify-center">
+                      <div className="w-2.5 h-2.5 border border-gray-400 rounded-sm" />
+                    </div>
+                  </div>
                 </div>
               </div>
 
               {/* Interaction Area */}
-              <div className="space-y-6 flex flex-col justify-center">
-                <p className="text-gray-600 font-medium">
-                  Contenido, información o listado de actividades que se debe hacer en la actividad
-                </p>
-                
-                <div className="space-y-4 pt-4 border-t border-gray-100">
-                  <p className="text-sm font-bold text-[#3BB4C1] uppercase tracking-wider">
-                    Registro de progreso
+              <div className="flex flex-col justify-center space-y-8">
+                <div className="space-y-4">
+                  <p className="text-gray-600 text-lg">
+                    Contenido, información o listado de actividades que se debe hacer en la actividad
                   </p>
+                  <p className="text-[#3BB4C1] font-bold text-sm underline cursor-pointer hover:text-[#2A9BA7] transition-colors">
+                    (USAR ALGUNO DE ESTOS O ALGUNOS MAS; PERO VAN AQUI)
+                  </p>
+                  <p className="text-gray-500 text-sm italic">
+                    Para la interaccion o ingreso de datos del estididado
+                  </p>
+                </div>
+                
+                <div className="space-y-6">
+                  <input 
+                    type="text" 
+                    placeholder="Placeholder" 
+                    className="w-full p-4 bg-gray-50 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-[#3BB4C1]/20 transition-all"
+                  />
                   
-                  <div className="space-y-6">
-                    <div>
-                      <label className="block text-sm text-gray-500 mb-2">Puntaje / Calificación de satisfacción</label>
-                      <input 
-                        type="range" 
-                        min="1" 
-                        max="10" 
-                        value={puntaje}
-                        onChange={(e) => setPuntaje(parseInt(e.target.value))}
-                        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#3BB4C1]" 
-                      />
-                      <div className="flex justify-between text-xs text-gray-400 mt-2">
-                        <span>Poco</span>
-                        <span className="font-bold text-[#3BB4C1] text-lg">{puntaje}/10</span>
-                        <span>Mucho</span>
-                      </div>
+                  <div className="space-y-2">
+                    <div className="relative h-2 bg-gray-100 rounded-full">
+                      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 bg-white border border-gray-300 rounded-full shadow-md cursor-pointer" />
+                      <div className="absolute left-0 top-0 h-full w-1/2 bg-gray-300 rounded-full" />
                     </div>
+                  </div>
 
-                    <div className="flex gap-4">
-                       <select className="flex-1 p-3 rounded-xl border border-gray-200 outline-none text-sm text-gray-500">
-                          <option>Seleccionar estado</option>
-                          <option>Muy bien</option>
-                          <option>Regular</option>
-                          <option>Difícil</option>
-                       </select>
-                       <div className="flex items-center gap-2 px-4 bg-gray-50 rounded-xl border border-gray-200 text-xs font-bold text-gray-400">
-                          12px
-                       </div>
-                    </div>
+                  <div className="flex gap-4">
+                     <select className="flex-1 p-4 bg-gray-50 rounded-xl border border-gray-200 outline-none appearance-none cursor-pointer">
+                        <option>Select</option>
+                     </select>
+                     <div className="flex items-center gap-2 px-6 bg-gray-50 rounded-xl border border-gray-200 text-gray-500">
+                        12px
+                        <div className="flex flex-col gap-0.5 ml-2">
+                          <div className="w-2 h-2 border-l-4 border-r-4 border-b-4 border-transparent border-b-gray-400" />
+                          <div className="w-2 h-2 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-400" />
+                        </div>
+                     </div>
                   </div>
                 </div>
               </div>
@@ -156,20 +159,18 @@ export function ActivityPlayer({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-8 border-t border-gray-100 flex justify-center gap-6 bg-gray-50/50">
+        <div className="p-10 border-t border-gray-100 flex justify-end gap-6 bg-gray-50/30">
           <button
             onClick={() => setPuntaje(5)}
-            className="px-8 py-4 bg-white border border-gray-200 text-gray-600 font-bold rounded-2xl hover:bg-gray-100 transition-all flex items-center gap-2"
+            className="px-10 py-4 bg-gray-200 text-gray-700 font-bold rounded-2xl hover:bg-gray-300 transition-all shadow-sm"
           >
-            <RotateCcw className="w-5 h-5" />
             Reintentar
           </button>
           <button
             onClick={handleFinish}
             disabled={loading}
-            className="px-12 py-4 gradient-bg text-white font-bold rounded-2xl shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all flex items-center gap-2 disabled:opacity-50"
+            className="px-14 py-4 bg-gray-200 text-gray-700 font-bold rounded-2xl hover:bg-gray-300 transition-all shadow-sm disabled:opacity-50"
           >
-            <CheckCircle className="w-5 h-5" />
             {loading ? "Guardando..." : "Fin actividad"}
           </button>
         </div>

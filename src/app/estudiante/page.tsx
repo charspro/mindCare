@@ -67,21 +67,11 @@ interface Sesion {
 }
 
 const emojis = [
-  { id: "muy_feliz", emoji: "😄", label: "Muy feliz", color: "#4CAF50" },
-  { id: "feliz", emoji: "🙂", label: "Feliz", color: "#8BC34A" },
-  { id: "neutral", emoji: "😐", label: "Neutral", color: "#FFC107" },
-  { id: "triste", emoji: "😟", label: "Triste", color: "#FF9800" },
-  { id: "muy_triste", emoji: "😣", label: "Muy triste", color: "#F44336" },
-];
-
-const motivationalMessages = [
-  "¡Cada día es una nueva oportunidad para crecer!",
-  "Recuerda: está bien no estar bien a veces.",
-  "Tu bienestar mental es tan importante como tu salud física.",
-  "Pequeños pasos llevan a grandes cambios.",
-  "Eres más fuerte de lo que crees.",
-  "Tómate un momento para respirar profundo.",
-  "Celebra tus pequeños logros de hoy.",
+  { id: "muy_feliz", emoji: "😄", label: "Muy feliz" },
+  { id: "feliz", emoji: "😊", label: "Feliz" },
+  { id: "neutral", emoji: "😐", label: "Neutral" },
+  { id: "triste", emoji: "😟", label: "Triste" },
+  { id: "muy_triste", emoji: "😣", label: "Muy triste" },
 ];
 
 export default function EstudianteDashboard() {
@@ -98,11 +88,7 @@ export default function EstudianteDashboard() {
   const [showAppointmentModal, setShowAppointmentModal] = useState(false);
   const [activeActivity, setActiveActivity] = useState<Actividad | null>(null);
 
-  const randomMessage =
-    motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)];
-
-  useEffect(() => {
-    const fetchData = async () => {
+  const fetchData = async () => {
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -127,8 +113,7 @@ export default function EstudianteDashboard() {
       .from("actividades_asignadas")
       .select("*, actividad:actividad_id(titulo, descripcion, tipo_recurso)")
       .eq("estudiante_id", user.id)
-      .order("fecha_entrega", { ascending: true })
-      .limit(5);
+      .order("fecha_entrega", { ascending: true });
 
     if (actividadesData) {
       setActividades(actividadesData);
@@ -153,39 +138,35 @@ export default function EstudianteDashboard() {
       .order("fecha_hora", { ascending: true })
       .limit(3);
 
-      if (sesionesData) {
-        setSesiones(sesionesData);
-      }
+    if (sesionesData) {
+      setSesiones(sesionesData);
+    }
 
-      const today = new Date().toISOString().split("T")[0];
-      const { data: emotionData } = await supabase
-        .from("registro_emociones")
-        .select("emocion")
-        .eq("estudiante_id", user.id)
-        .eq("fecha", today)
-        .single();
+    const today = new Date().toISOString().split("T")[0];
+    const { data: emotionData } = await supabase
+      .from("registro_emociones")
+      .select("emocion")
+      .eq("estudiante_id", user.id)
+      .eq("fecha", today)
+      .single();
 
-      if (emotionData) {
-        setTodayEmotion(emotionData.emocion);
-      }
+    if (emotionData) {
+      setTodayEmotion(emotionData.emocion);
+    }
 
-      setLoading(false);
-    };
+    setLoading(false);
+  };
 
+  useEffect(() => {
     fetchData();
   }, []);
 
   const handleEmotionSelect = async (emotionId: string) => {
     setSavingEmotion(true);
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
+    const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
     const today = new Date().toISOString().split("T")[0];
-
     const { data: existing } = await supabase
       .from("registro_emociones")
       .select("id")
@@ -194,10 +175,7 @@ export default function EstudianteDashboard() {
       .single();
 
     if (existing) {
-      await supabase
-        .from("registro_emociones")
-        .update({ emocion: emotionId })
-        .eq("id", existing.id);
+      await supabase.from("registro_emociones").update({ emocion: emotionId }).eq("id", existing.id);
     } else {
       await supabase.from("registro_emociones").insert({
         estudiante_id: user.id,
@@ -239,267 +217,265 @@ export default function EstudianteDashboard() {
 
   if (loading) {
     return (
-      <div className="min-h-screen gradient-bg flex items-center justify-center">
-        <div className="text-white text-xl animate-pulse">Cargando tu espacio...</div>
+      <div className="min-h-screen bg-white flex items-center justify-center">
+        <div className="text-[#3BB4C1] text-xl animate-pulse font-bold flex items-center gap-2">
+          <Brain className="w-8 h-8 animate-bounce" />
+          Cargando tu espacio...
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <nav className="gradient-bg p-4 shadow-lg">
+    <div className="min-h-screen bg-gray-50/50">
+      {/* Header / Nav */}
+      <nav className="bg-white border-b border-gray-100 p-4 sticky top-0 z-40">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-white/20 backdrop-blur rounded-xl flex items-center justify-center">
-              <Brain className="w-6 h-6 text-white" />
+            <div className="w-10 h-10 bg-[#3BB4C1]/10 rounded-xl flex items-center justify-center">
+              <Brain className="w-6 h-6 text-[#3BB4C1]" />
             </div>
-            <span className="text-xl font-bold text-white">MindCare</span>
+            <span className="text-xl font-bold text-gray-800 tracking-tight">MindCare</span>
           </div>
-          <div className="flex items-center gap-4">
-            <div className="text-right text-white hidden sm:block">
-              <p className="font-semibold">{profile?.nombres} {profile?.apellidos}</p>
-              <p className="text-sm text-white/70">{profile?.codigo_generado}</p>
+          <div className="flex items-center gap-6">
+            <div className="text-right hidden sm:block">
+              <p className="font-bold text-gray-800">{profile?.nombres} {profile?.apellidos}</p>
+              <p className="text-xs text-gray-400 font-medium">{profile?.codigo_generado}</p>
             </div>
             <button
               onClick={handleLogout}
-              className="p-2 bg-white/20 rounded-lg hover:bg-white/30 transition-colors"
+              className="p-2.5 bg-gray-50 text-gray-400 rounded-xl hover:bg-red-50 hover:text-red-500 transition-all"
             >
-              <LogOut className="w-5 h-5 text-white" />
+              <LogOut className="w-5 h-5" />
             </button>
           </div>
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto p-6">
-        <div className="bg-gradient-to-r from-[#3BB4C1] to-[#9B8AC4] rounded-3xl p-8 mb-8 text-white relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
-          <div className="relative z-10">
-            <div className="flex items-center gap-2 mb-2">
-              <Sparkles className="w-6 h-6 animate-pulse-soft" />
-              <span className="text-white/80 text-sm">Mensaje del día</span>
+      <main className="max-w-7xl mx-auto p-6 lg:p-10">
+        {/* Welcome Section */}
+        <div className="bg-gradient-to-br from-[#3BB4C1] to-[#9B8AC4] rounded-[2.5rem] p-10 mb-10 text-white relative overflow-hidden shadow-xl shadow-[#3BB4C1]/10">
+          <div className="absolute top-0 right-0 w-80 h-80 bg-white/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
+          <div className="relative z-10 max-w-2xl">
+            <div className="flex items-center gap-2 mb-4">
+              <Sparkles className="w-6 h-6 text-yellow-200" />
+              <span className="text-white/90 text-sm font-bold uppercase tracking-widest">Tu espacio personal</span>
             </div>
-            <h1 className="text-2xl md:text-3xl font-bold mb-4">{randomMessage}</h1>
-            <p className="text-white/80">
-              ¡Hola {profile?.nombres}! Esperamos que tengas un excelente día.
+            <h1 className="text-4xl md:text-5xl font-bold mb-6 leading-tight">
+              ¡Hola, {profile?.nombres}! <br />
+              <span className="text-white/80 text-2xl font-medium italic">¿Qué tal tu día hoy?</span>
+            </h1>
+            <p className="text-white/90 text-lg">
+              Recuerda que cada pequeño paso cuenta en tu camino hacia el bienestar.
             </p>
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl p-6 card-shadow mb-8">
-          <div className="flex items-center gap-3 mb-6">
+        {/* Emotion Section - Exactly as in screenshot */}
+        <div className="bg-white rounded-[2rem] p-10 mb-10 shadow-sm border border-gray-100">
+          <div className="flex items-center gap-3 mb-8">
             <Heart className="w-6 h-6 text-[#3BB4C1]" />
-            <h2 className="text-xl font-bold text-gray-800">¿Cómo te sientes hoy?</h2>
+            <h2 className="text-2xl font-bold text-gray-800">¿Cómo te sientes hoy?</h2>
           </div>
-          <div className="flex flex-wrap justify-center gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-6">
             {emojis.map((item) => (
               <button
                 key={item.id}
                 onClick={() => handleEmotionSelect(item.id)}
                 disabled={savingEmotion}
-                className={`flex flex-col items-center gap-2 p-4 rounded-2xl transition-all duration-300 ${
+                className={`flex flex-col items-center gap-4 p-6 rounded-3xl transition-all duration-500 group ${
                   todayEmotion === item.id
-                    ? "bg-[#3BB4C1]/10 ring-2 ring-[#3BB4C1] scale-110"
-                    : "hover:bg-gray-100 hover:scale-105"
+                    ? "bg-white border-2 border-[#3BB4C1] shadow-lg shadow-[#3BB4C1]/10 scale-105"
+                    : "bg-gray-50 border-2 border-transparent hover:bg-white hover:border-gray-200 hover:scale-105"
                 }`}
               >
-                <span className="text-4xl">{item.emoji}</span>
-                <span className="text-sm text-gray-600">{item.label}</span>
+                <span className="text-5xl transform group-hover:scale-110 transition-transform">{item.emoji}</span>
+                <span className={`text-sm font-bold ${todayEmotion === item.id ? "text-[#3BB4C1]" : "text-gray-400"}`}>
+                  {item.label}
+                </span>
               </button>
             ))}
           </div>
         </div>
 
-        <div className="grid lg:grid-cols-2 gap-8">
-          <div className="bg-white rounded-2xl p-6 card-shadow">
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-3">
-                <ClipboardList className="w-6 h-6 text-[#9B8AC4]" />
-                <h2 className="text-xl font-bold text-gray-800">Mis Actividades</h2>
+        <div className="grid lg:grid-cols-3 gap-10">
+          {/* Activities List - Column 1 & 2 */}
+          <div className="lg:col-span-2">
+            <div className="bg-white rounded-[2rem] p-10 h-full shadow-sm border border-gray-100">
+              <div className="flex items-center justify-between mb-8">
+                <div className="flex items-center gap-3">
+                  <ClipboardList className="w-7 h-7 text-[#9B8AC4]" />
+                  <h2 className="text-2xl font-bold text-gray-800">Mis Actividades</h2>
+                </div>
               </div>
-            </div>
-            {actividades.length === 0 ? (
-              <div className="text-center py-8 text-gray-500">
-                <ClipboardList className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                <p>No tienes actividades asignadas aún</p>
-              </div>
-            ) : (
-              <div className="space-y-4">
+
+              {actividades.length === 0 ? (
+                <div className="text-center py-20 bg-gray-50/50 rounded-3xl border-2 border-dashed border-gray-100">
+                  <ClipboardList className="w-16 h-16 mx-auto mb-4 text-gray-200" />
+                  <p className="text-gray-400 font-medium">No tienes actividades asignadas por ahora.</p>
+                </div>
+              ) : (
+                <div className="space-y-6">
                   {actividades.map((act) => (
                     <div
                       key={act.id}
                       onClick={() => act.estado !== "completada" && setActiveActivity(act)}
-                      className={`p-4 rounded-xl border border-gray-100 transition-all ${
-                        act.estado !== "completada" ? "hover:border-[#3BB4C1]/30 cursor-pointer hover:bg-gray-50" : "opacity-80"
+                      className={`p-6 rounded-3xl border-2 transition-all group ${
+                        act.estado !== "completada" 
+                          ? "border-gray-50 bg-gray-50/30 hover:border-[#3BB4C1]/20 hover:bg-white hover:shadow-xl hover:shadow-[#3BB4C1]/5 cursor-pointer" 
+                          : "border-green-50 bg-green-50/20 opacity-70"
                       }`}
                     >
-
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <h3 className="font-semibold text-gray-800">
-                          {act.actividad?.titulo}
-                        </h3>
-                        <p className="text-sm text-gray-500 mt-1">
-                          {act.descripcion_personalizada || act.actividad?.descripcion}
-                        </p>
+                      <div className="flex items-start justify-between mb-4">
+                        <div className="max-w-[70%]">
+                          <h3 className="text-xl font-bold text-gray-800 group-hover:text-[#3BB4C1] transition-colors">
+                            {act.actividad?.titulo}
+                          </h3>
+                          <p className="text-gray-500 mt-2 line-clamp-2 leading-relaxed">
+                            {act.descripcion_personalizada || act.actividad?.descripcion}
+                          </p>
+                        </div>
+                        <span
+                          className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider ${
+                            act.estado === "completada"
+                              ? "bg-green-100 text-green-700"
+                              : "bg-[#3BB4C1]/10 text-[#3BB4C1]"
+                          }`}
+                        >
+                          {act.estado === "completada" ? "Completada" : "Pendiente"}
+                        </span>
                       </div>
-                      <span
-                        className={`px-3 py-1 rounded-full text-xs font-medium ${
-                          act.estado === "completada"
-                            ? "bg-green-100 text-green-700"
-                            : act.estado === "en_progreso"
-                            ? "bg-yellow-100 text-yellow-700"
-                            : "bg-gray-100 text-gray-700"
-                        }`}
-                      >
-                        {act.estado === "completada"
-                          ? "Completada"
-                          : act.estado === "en_progreso"
-                          ? "En progreso"
-                          : "Pendiente"}
-                      </span>
+                      <div className="flex items-center gap-6 text-sm text-gray-400 font-medium">
+                        <span className="flex items-center gap-2">
+                          <Calendar className="w-4 h-4" />
+                          Entrega: {new Date(act.fecha_entrega).toLocaleDateString("es-ES")}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-4 mt-3 text-sm text-gray-500">
-                      <span className="flex items-center gap-1">
-                        <Calendar className="w-4 h-4" />
-                        Entrega: {new Date(act.fecha_entrega).toLocaleDateString("es-ES")}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
-            <div className="space-y-8">
-              <div className="bg-white rounded-2xl p-6 card-shadow">
-                <div className="flex items-center justify-between mb-6">
-                  <div className="flex items-center gap-3">
-                    <Calendar className="w-6 h-6 text-[#3BB4C1]" />
-                    <h2 className="text-xl font-bold text-gray-800">Mis Citas</h2>
-                  </div>
-                  {psicologo && (
-                    <button
-                      onClick={() => setShowAppointmentModal(true)}
-                      className="p-2 bg-[#3BB4C1]/10 text-[#3BB4C1] rounded-xl hover:bg-[#3BB4C1]/20 transition-all flex items-center gap-2 text-sm font-bold"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Nueva Cita
-                    </button>
-                  )}
-                </div>
-
-                {citas.length === 0 ? (
-                  <div className="text-center py-6 text-gray-500">
-                    <Calendar className="w-10 h-10 mx-auto mb-2 opacity-30" />
-                    <p className="text-sm">No tienes citas programadas</p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {citas.map((cita) => (
-                      <div
-                        key={cita.id}
-                        className="p-4 rounded-xl border border-gray-100 relative group"
-                      >
-                        <div className="flex items-start justify-between">
-                          <div>
-                            <p className="font-semibold text-gray-800">
-                              {new Date(cita.fecha + "T" + cita.hora).toLocaleString("es-ES", {
-                                dateStyle: "medium",
-                                timeStyle: "short",
-                              })}
-                            </p>
-                            <span
-                              className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-md mt-1 inline-block ${
-                                cita.estado === "aceptada"
-                                  ? "bg-green-100 text-green-700"
-                                  : cita.estado === "rechazada"
-                                  ? "bg-red-100 text-red-700"
-                                  : cita.estado === "reprogramada"
-                                  ? "bg-blue-100 text-blue-700"
-                                  : "bg-yellow-100 text-yellow-700"
-                              }`}
-                            >
-                              {cita.estado}
-                            </span>
-                          </div>
-                        </div>
-                        {cita.observacion_psicologo && (
-                          <div className="mt-2 p-2 bg-gray-50 rounded-lg text-xs text-gray-600 flex items-start gap-2">
-                            <Info className="w-3.5 h-3.5 text-[#9B8AC4] shrink-0 mt-0.5" />
-                            <p>{cita.observacion_psicologo}</p>
-                          </div>
-                        )}
-                        {cita.estado === "reprogramada" && cita.fecha_sugerida && (
-                          <div className="mt-2 p-2 bg-blue-50 rounded-lg text-xs text-blue-700 font-medium">
-                            Sugerencia: {new Date(cita.fecha_sugerida + "T" + cita.hora_sugerida).toLocaleString("es-ES")}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
+          {/* Right Column */}
+          <div className="space-y-10">
+            {/* Psicologo Card */}
+            <div className="bg-white rounded-[2rem] p-8 shadow-sm border border-gray-100">
+              <div className="flex items-center gap-3 mb-8">
+                <User className="w-6 h-6 text-[#3BB4C1]" />
+                <h2 className="text-xl font-bold text-gray-800">Mi Psicólogo</h2>
               </div>
-
-              <div className="bg-white rounded-2xl p-6 card-shadow">
-                <div className="flex items-center gap-3 mb-6">
-                  <User className="w-6 h-6 text-[#3BB4C1]" />
-                  <h2 className="text-xl font-bold text-gray-800">Mi Psicólogo</h2>
-                </div>
-
               {psicologo ? (
-                <div className="flex items-center gap-4">
-                  <div className="w-16 h-16 bg-gradient-to-br from-[#3BB4C1] to-[#9B8AC4] rounded-full flex items-center justify-center">
+                <div className="flex items-center gap-5 p-4 bg-[#3BB4C1]/5 rounded-3xl border border-[#3BB4C1]/10">
+                  <div className="w-16 h-16 bg-gradient-to-br from-[#3BB4C1] to-[#9B8AC4] rounded-2xl flex items-center justify-center shadow-lg shadow-[#3BB4C1]/20">
                     <User className="w-8 h-8 text-white" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-gray-800">
+                    <h3 className="font-bold text-gray-800 text-lg">
                       {psicologo.nombres} {psicologo.apellidos}
                     </h3>
-                    <p className="text-[#3BB4C1] text-sm">
-                      {psicologo.especialidad || "Psicólogo"}
+                    <p className="text-[#3BB4C1] text-sm font-semibold">
+                      {psicologo.especialidad || "Psicología Clínica"}
                     </p>
                   </div>
                 </div>
               ) : (
-                <p className="text-gray-500">No tienes psicólogo asignado</p>
+                <div className="p-6 text-center bg-gray-50 rounded-3xl border border-gray-100">
+                  <p className="text-gray-400 text-sm font-medium italic">Esperando asignación...</p>
+                </div>
               )}
             </div>
 
-            <div className="bg-white rounded-2xl p-6 card-shadow">
-              <div className="flex items-center gap-3 mb-6">
-                <Video className="w-6 h-6 text-[#9B8AC4]" />
-                <h2 className="text-xl font-bold text-gray-800">Próximas Sesiones</h2>
+            {/* Citas / Sesiones Card */}
+            <div className="bg-white rounded-[2rem] p-8 shadow-sm border border-gray-100">
+              <div className="flex items-center justify-between mb-8">
+                <div className="flex items-center gap-3">
+                  <Video className="w-6 h-6 text-[#9B8AC4]" />
+                  <h2 className="text-xl font-bold text-gray-800">Próximas Sesiones</h2>
+                </div>
+                {psicologo && (
+                  <button
+                    onClick={() => setShowAppointmentModal(true)}
+                    className="p-2.5 bg-gray-50 text-[#3BB4C1] rounded-2xl hover:bg-[#3BB4C1] hover:text-white transition-all shadow-sm group"
+                  >
+                    <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform" />
+                  </button>
+                )}
               </div>
-              {sesiones.length === 0 ? (
-                <div className="text-center py-6 text-gray-500">
-                  <Video className="w-10 h-10 mx-auto mb-2 opacity-30" />
-                  <p className="text-sm">No tienes sesiones programadas</p>
+
+              {sesiones.length === 0 && citas.filter(c => c.estado === 'aceptada').length === 0 ? (
+                <div className="text-center py-10 bg-gray-50 rounded-3xl border border-gray-50">
+                  <Video className="w-12 h-12 mx-auto mb-4 text-gray-200" />
+                  <p className="text-gray-400 text-sm font-medium">No tienes sesiones programadas.</p>
                 </div>
               ) : (
                 <div className="space-y-4">
+                  {/* Prioritize Zoom sessions */}
                   {sesiones.map((sesion) => (
                     <div
                       key={sesion.id}
-                      className="p-4 rounded-xl bg-gradient-to-r from-[#3BB4C1]/10 to-[#9B8AC4]/10"
+                      className="p-5 rounded-3xl bg-gradient-to-br from-[#3BB4C1]/10 to-[#9B8AC4]/10 border border-white relative overflow-hidden group"
                     >
-                      <h3 className="font-semibold text-gray-800">{sesion.titulo}</h3>
-                      <p className="text-sm text-gray-500 mt-1">
-                        {new Date(sesion.fecha_hora).toLocaleString("es-ES", {
+                      <div className="relative z-10">
+                        <h3 className="font-bold text-gray-800 mb-1">{sesion.titulo}</h3>
+                        <p className="text-sm text-gray-500 font-medium">
+                          {new Date(sesion.fecha_hora).toLocaleString("es-ES", {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}
+                        </p>
+                        {sesion.enlace_zoom && (
+                          <a
+                            href={sesion.enlace_zoom}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-4 flex items-center justify-center gap-2 w-full py-3 bg-white text-[#3BB4C1] rounded-2xl text-sm font-bold shadow-sm hover:shadow-md transition-all"
+                          >
+                            <Video className="w-4 h-4" />
+                            Unirse ahora
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  
+                  {/* Show accepted appointments if no zoom sessions */}
+                  {sesiones.length === 0 && citas.filter(c => c.estado === 'aceptada').map(cita => (
+                    <div key={cita.id} className="p-5 rounded-3xl bg-gray-50 border border-gray-100">
+                      <div className="flex items-center gap-3 mb-2 text-green-600">
+                        <Clock className="w-4 h-4" />
+                        <span className="text-xs font-bold uppercase tracking-wider">Cita Confirmada</span>
+                      </div>
+                      <p className="font-bold text-gray-800">
+                        {new Date(cita.fecha + "T" + cita.hora).toLocaleString("es-ES", {
                           dateStyle: "medium",
                           timeStyle: "short",
                         })}
                       </p>
-                      {sesion.enlace_zoom && (
-                        <a
-                          href={sesion.enlace_zoom}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-3 inline-flex items-center gap-2 text-[#3BB4C1] text-sm font-medium hover:underline"
-                        >
-                          <Video className="w-4 h-4" />
-                          Unirse a la sesión
-                        </a>
-                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Status for pending/reprogrammed appointments */}
+              {citas.filter(c => c.estado !== 'aceptada').length > 0 && (
+                <div className="mt-8 pt-8 border-t border-gray-50 space-y-4">
+                  <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest px-2">Estado de solicitudes</h4>
+                  {citas.filter(c => c.estado !== 'aceptada').map(cita => (
+                    <div key={cita.id} className="flex items-center justify-between p-4 rounded-2xl bg-gray-50/50 border border-gray-50">
+                      <div className="flex flex-col gap-1">
+                        <span className="text-sm font-bold text-gray-700">
+                          {new Date(cita.fecha).toLocaleDateString("es-ES")}
+                        </span>
+                        <span className="text-[10px] text-gray-400 font-bold uppercase">{cita.hora.slice(0,5)}</span>
+                      </div>
+                      <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-tighter ${
+                        cita.estado === "reprogramada" ? "bg-blue-100 text-blue-700" :
+                        cita.estado === "rechazada" ? "bg-red-100 text-red-700" : "bg-yellow-100 text-yellow-700"
+                      }`}>
+                        {cita.estado}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -509,6 +485,7 @@ export default function EstudianteDashboard() {
         </div>
       </main>
 
+      {/* Modals */}
       {showAppointmentModal && psicologo && (
         <AppointmentModal
           psicologoId={psicologo.id}
