@@ -18,6 +18,7 @@ import {
   Info,
   ChevronRight,
   Target,
+  Users,
 } from "lucide-react";
 import { AppointmentModal } from "@/components/AppointmentModal";
 import { ActivityPlayer } from "@/components/ActivityPlayer";
@@ -57,6 +58,8 @@ interface Actividad {
     titulo: string;
     descripcion: string;
     tipo_recurso: string;
+    url_recurso: string;
+    instrucciones: string;
   };
 }
 
@@ -123,10 +126,9 @@ export default function EstudianteDashboard() {
 
     const { data: actividadesData } = await supabase
       .from("actividades_asignadas")
-      .select("*, actividad:actividad_id(titulo, descripcion, tipo_recurso)")
+      .select("*, actividad:actividad_id(titulo, descripcion, tipo_recurso, url_recurso, instrucciones)")
       .eq("estudiante_id", user.id)
-      .order("fecha_entrega", { ascending: true })
-      .limit(5);
+      .order("fecha_entrega", { ascending: true });
 
     if (actividadesData) {
       setActividades(actividadesData);
@@ -148,8 +150,7 @@ export default function EstudianteDashboard() {
       .select("*")
       .eq("estudiante_id", user.id)
       .eq("estado", "programada")
-      .order("fecha_hora", { ascending: true })
-      .limit(3);
+      .order("fecha_hora", { ascending: true });
 
     if (sesionesData) {
       setSesiones(sesionesData);
@@ -248,7 +249,7 @@ export default function EstudianteDashboard() {
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
       {/* Navbar con gradiente pastel */}
-      <nav className="bg-gradient-to-r from-[#3BB4C1] to-[#9B8AC4] p-4 shadow-sm">
+      <nav className="bg-gradient-to-r from-[#3BB4C1] to-[#9B8AC4] p-4 shadow-sm sticky top-0 z-50">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-white/20 backdrop-blur-md rounded-xl flex items-center justify-center">
@@ -383,7 +384,7 @@ export default function EstudianteDashboard() {
                         {act.actividad?.titulo}
                       </h3>
                       <p className="text-sm text-slate-500 font-medium mt-1">
-                        Realizar la actividad
+                        {act.actividad?.descripcion}
                       </p>
                       <div className="flex items-center gap-2 mt-4 text-slate-400 text-xs font-bold uppercase tracking-wider">
                         <Calendar className="w-3.5 h-3.5" />
@@ -426,8 +427,12 @@ export default function EstudianteDashboard() {
 
               {psicologo ? (
                 <div className="flex items-center gap-6 p-4 rounded-2xl bg-sky-50/30 border border-sky-100">
-                  <div className="w-20 h-20 rounded-2xl bg-[#3BB4C1] flex items-center justify-center shadow-lg shadow-teal-200/50">
-                    <User className="w-10 h-10 text-white" />
+                  <div className="w-20 h-20 rounded-2xl bg-[#3BB4C1] flex items-center justify-center shadow-lg shadow-teal-200/50 overflow-hidden">
+                    <img 
+                      src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${psicologo.nombres}`} 
+                      alt="Avatar" 
+                      className="w-full h-full object-cover"
+                    />
                   </div>
                   <div>
                     <h3 className="text-xl font-bold text-slate-800 leading-tight">
@@ -439,8 +444,9 @@ export default function EstudianteDashboard() {
                     <div className="flex gap-2 mt-4">
                       <button 
                         onClick={() => setShowAppointmentModal(true)}
-                        className="px-4 py-2 bg-white border border-teal-100 text-[#3BB4C1] text-xs font-bold rounded-xl hover:bg-teal-50 transition-all shadow-sm"
+                        className="px-4 py-2 bg-white border border-teal-100 text-[#3BB4C1] text-xs font-bold rounded-xl hover:bg-teal-50 transition-all shadow-sm flex items-center gap-2"
                       >
+                        <Calendar className="w-3.5 h-3.5" />
                         Solicitar Cita
                       </button>
                     </div>
@@ -505,7 +511,7 @@ export default function EstudianteDashboard() {
               )}
             </div>
 
-            {/* Historial de Citas (Opcional, pero útil) */}
+            {/* Estado de Citas Solicitadas */}
             <div className="bg-white rounded-3xl p-8 border border-slate-100 shadow-sm">
               <div className="flex items-center gap-3 mb-6">
                 <div className="p-2 bg-amber-50 rounded-lg">
@@ -514,28 +520,32 @@ export default function EstudianteDashboard() {
                 <h2 className="text-2xl font-bold text-slate-800">Estado de Citas</h2>
               </div>
               
-              <div className="space-y-3">
-                {citas.slice(0, 3).map((cita) => (
-                  <div key={cita.id} className="p-4 rounded-2xl border border-slate-50 bg-slate-50/30">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-700 text-sm">
-                        {new Date(cita.fecha).toLocaleDateString()} - {cita.hora}
-                      </span>
-                      <span className={`text-[10px] font-black uppercase px-2 py-1 rounded-md ${
-                        cita.estado === "aceptada" ? "bg-green-100 text-green-700" :
-                        cita.estado === "rechazada" ? "bg-red-100 text-red-700" :
-                        cita.estado === "reprogramada" ? "bg-blue-100 text-blue-700" :
-                        "bg-amber-100 text-amber-700"
-                      }`}>
-                        {cita.estado}
-                      </span>
+              {citas.length === 0 ? (
+                <p className="text-center py-4 text-slate-400 text-sm italic">No has solicitado citas aún.</p>
+              ) : (
+                <div className="space-y-3">
+                  {citas.map((cita) => (
+                    <div key={cita.id} className="p-4 rounded-2xl border border-slate-50 bg-slate-50/30">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-700 text-sm">
+                          {new Date(cita.fecha).toLocaleDateString()} - {cita.hora.slice(0, 5)}
+                        </span>
+                        <span className={`text-[10px] font-black uppercase px-2 py-1 rounded-md ${
+                          cita.estado === "aceptada" ? "bg-green-100 text-green-700" :
+                          cita.estado === "rechazada" ? "bg-red-100 text-red-700" :
+                          cita.estado === "reprogramada" ? "bg-blue-100 text-blue-700" :
+                          "bg-amber-100 text-amber-700"
+                        }`}>
+                          {cita.estado}
+                        </span>
+                      </div>
+                      {cita.observacion_psicologo && (
+                        <p className="mt-2 text-xs text-slate-500 italic">"{cita.observacion_psicologo}"</p>
+                      )}
                     </div>
-                    {cita.observacion_psicologo && (
-                      <p className="mt-2 text-xs text-slate-500 italic">"{cita.observacion_psicologo}"</p>
-                    )}
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -553,8 +563,9 @@ export default function EstudianteDashboard() {
         <ActivityPlayer
           titulo={activeActivity.actividad.titulo}
           descripcion={activeActivity.actividad.descripcion}
-          instrucciones={activeActivity.descripcion_personalizada}
+          instrucciones={activeActivity.actividad.instrucciones || activeActivity.descripcion_personalizada}
           tipo_recurso={activeActivity.actividad.tipo_recurso}
+          url_recurso={activeActivity.actividad.url_recurso}
           onClose={() => setActiveActivity(null)}
           onFinish={handleActivityFinish}
         />
