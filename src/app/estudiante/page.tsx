@@ -46,6 +46,7 @@ interface Cita {
   observacion_psicologo: string;
   fecha_sugerida: string;
   hora_sugerida: string;
+  zoom_url: string;
 }
 
 interface Actividad {
@@ -539,10 +540,24 @@ export default function EstudianteDashboard() {
                           {cita.estado}
                         </span>
                       </div>
-                      {cita.observacion_psicologo && (
-                        <p className="mt-2 text-xs text-slate-500 italic">"{cita.observacion_psicologo}"</p>
-                      )}
-                    </div>
+                        {cita.observacion_psicologo && (
+                          <p className="mt-2 text-xs text-slate-500 italic">"{cita.observacion_psicologo}"</p>
+                        )}
+                        {cita.estado === "aceptada" && cita.zoom_url && (
+                          <div className="mt-3 flex items-center justify-between p-2 bg-teal-50 rounded-xl border border-teal-100">
+                            <span className="text-[10px] font-bold text-[#3BB4C1] uppercase">Link de Sesión</span>
+                            <a 
+                              href={cita.zoom_url} 
+                              target="_blank" 
+                              rel="noopener noreferrer"
+                              className="px-3 py-1 bg-[#3BB4C1] text-white text-[10px] font-bold rounded-lg hover:bg-[#2A9BA7] transition-all flex items-center gap-1"
+                            >
+                              <Video className="w-3 h-3" />
+                              Unirse a Zoom
+                            </a>
+                          </div>
+                        )}
+                      </div>
                   ))}
                 </div>
               )}

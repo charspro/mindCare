@@ -47,6 +47,7 @@ interface Cita {
   observacion_psicologo: string;
   fecha_sugerida: string;
   hora_sugerida: string;
+  zoom_url: string;
   estudiante: {
     nombres: string;
     apellidos: string;
@@ -150,6 +151,9 @@ export default function PsicologoDashboard() {
       observacion: "",
       fecha_sugerida: "",
       hora_sugerida: "",
+      zoom_url: "",
+      fecha: "",
+      hora: "",
     });
     const [showHistoryModal, setShowHistoryModal] = useState(false);
 
@@ -248,6 +252,9 @@ export default function PsicologoDashboard() {
       .update({
         estado: citaActionForm.estado,
         observacion_psicologo: citaActionForm.observacion,
+        zoom_url: citaActionForm.zoom_url,
+        fecha: (citaActionForm.estado === "aceptada" || citaActionForm.estado === "reprogramada") && citaActionForm.fecha ? citaActionForm.fecha : selectedCita.fecha,
+        hora: (citaActionForm.estado === "aceptada" || citaActionForm.estado === "reprogramada") && citaActionForm.hora ? citaActionForm.hora : selectedCita.hora,
         fecha_sugerida: citaActionForm.estado === "reprogramada" ? citaActionForm.fecha_sugerida : null,
         hora_sugerida: citaActionForm.estado === "reprogramada" ? citaActionForm.hora_sugerida : null,
       })
@@ -717,15 +724,39 @@ export default function PsicologoDashboard() {
                                     setSelectedCita(cita);
                                     setCitaActionForm({
                                       estado: "aceptada",
-                                      observacion: "",
-                                      fecha_sugerida: cita.fecha,
-                                      hora_sugerida: cita.hora,
+                                      observacion: cita.observacion_psicologo || "",
+                                      fecha_sugerida: cita.fecha_sugerida || cita.fecha,
+                                      hora_sugerida: cita.hora_sugerida || cita.hora,
+                                      zoom_url: cita.zoom_url || "",
+                                      fecha: cita.fecha,
+                                      hora: cita.hora,
                                     });
                                     setShowCitaActionModal(true);
                                   }}
                                   className="px-4 py-2 bg-[#3BB4C1] text-white rounded-xl text-sm font-bold hover:bg-[#2A9BA7] transition-all"
                                 >
                                   Gestionar
+                                </button>
+                              )}
+                              {cita.estado !== "pendiente" && (
+                                <button
+                                  onClick={() => {
+                                    setSelectedCita(cita);
+                                    setCitaActionForm({
+                                      estado: cita.estado,
+                                      observacion: cita.observacion_psicologo || "",
+                                      fecha_sugerida: cita.fecha_sugerida || cita.fecha,
+                                      hora_sugerida: cita.hora_sugerida || cita.hora,
+                                      zoom_url: cita.zoom_url || "",
+                                      fecha: cita.fecha,
+                                      hora: cita.hora,
+                                    });
+                                    setShowCitaActionModal(true);
+                                  }}
+                                  className="p-2 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
+                                  title="Editar cita"
+                                >
+                                  <FileText className="w-5 h-5 text-gray-500" />
                                 </button>
                               )}
                             </div>
@@ -870,7 +901,7 @@ export default function PsicologoDashboard() {
                 {citaActionForm.estado === "reprogramada" && (
                   <div className="grid grid-cols-2 gap-4 p-4 bg-blue-50 rounded-2xl">
                     <div>
-                      <label className="block text-xs font-bold text-blue-700 mb-1">Nueva Fecha</label>
+                      <label className="block text-xs font-bold text-blue-700 mb-1">Sugerir Fecha</label>
                       <input
                         type="date"
                         required
@@ -880,13 +911,48 @@ export default function PsicologoDashboard() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-blue-700 mb-1">Nueva Hora</label>
+                      <label className="block text-xs font-bold text-blue-700 mb-1">Sugerir Hora</label>
                       <input
                         type="time"
                         required
                         className="w-full p-2 rounded-lg border-none text-sm"
                         value={citaActionForm.hora_sugerida}
                         onChange={(e) => setCitaActionForm({ ...citaActionForm, hora_sugerida: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {(citaActionForm.estado === "aceptada" || citaActionForm.estado === "reprogramada") && (
+                  <div className="space-y-4 p-4 bg-gray-50 rounded-2xl">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-gray-700 mb-1">Fecha de la Cita</label>
+                        <input
+                          type="date"
+                          className="w-full p-2 rounded-lg border-gray-200 text-sm"
+                          value={citaActionForm.fecha}
+                          onChange={(e) => setCitaActionForm({ ...citaActionForm, fecha: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-700 mb-1">Hora de la Cita</label>
+                        <input
+                          type="time"
+                          className="w-full p-2 rounded-lg border-gray-200 text-sm"
+                          value={citaActionForm.hora}
+                          onChange={(e) => setCitaActionForm({ ...citaActionForm, hora: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">URL de Zoom / Sesión</label>
+                      <input
+                        type="url"
+                        placeholder="https://zoom.us/j/..."
+                        className="w-full p-2 rounded-lg border-gray-200 text-sm"
+                        value={citaActionForm.zoom_url}
+                        onChange={(e) => setCitaActionForm({ ...citaActionForm, zoom_url: e.target.value })}
                       />
                     </div>
                   </div>
