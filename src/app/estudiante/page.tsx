@@ -13,18 +13,36 @@ import {
   Video,
   ClipboardList,
   User,
+  Plus,
+  Clock,
+  Info,
 } from "lucide-react";
+import { AppointmentModal } from "@/components/AppointmentModal";
+import { ActivityPlayer } from "@/components/ActivityPlayer";
 
 interface Profile {
+  id: string;
   nombres: string;
   apellidos: string;
   codigo_generado: string;
+  psicologo_asignado_id: string;
 }
 
 interface Psicologo {
+  id: string;
   nombres: string;
   apellidos: string;
   especialidad: string;
+}
+
+interface Cita {
+  id: string;
+  fecha: string;
+  hora: string;
+  estado: string;
+  observacion_psicologo: string;
+  fecha_sugerida: string;
+  hora_sugerida: string;
 }
 
 interface Actividad {
@@ -36,7 +54,7 @@ interface Actividad {
   actividad: {
     titulo: string;
     descripcion: string;
-    tipo: string;
+    tipo_recurso: string;
   };
 }
 
@@ -72,54 +90,67 @@ export default function EstudianteDashboard() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [psicologo, setPsicologo] = useState<Psicologo | null>(null);
   const [actividades, setActividades] = useState<Actividad[]>([]);
+  const [citas, setCitas] = useState<Cita[]>([]);
   const [sesiones, setSesiones] = useState<Sesion[]>([]);
   const [todayEmotion, setTodayEmotion] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingEmotion, setSavingEmotion] = useState(false);
+  const [showAppointmentModal, setShowAppointmentModal] = useState(false);
+  const [activeActivity, setActiveActivity] = useState<Actividad | null>(null);
 
   const randomMessage =
     motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)];
 
-  useEffect(() => {
-    const fetchData = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+  const fetchData = async () => {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
-      if (!user) {
-        router.push("/auth");
-        return;
-      }
+    if (!user) {
+      router.push("/auth");
+      return;
+    }
 
-      const { data: profileData } = await supabase
-        .from("profiles")
-        .select("*, psicologo:psicologo_asignado_id(nombres, apellidos, especialidad)")
-        .eq("id", user.id)
-        .single();
+    const { data: profileData } = await supabase
+      .from("profiles")
+      .select("*, psicologo:psicologo_asignado_id(id, nombres, apellidos, especialidad)")
+      .eq("id", user.id)
+      .single();
 
-      if (profileData) {
-        setProfile(profileData);
-        setPsicologo(profileData.psicologo);
-      }
+    if (profileData) {
+      setProfile(profileData);
+      setPsicologo(profileData.psicologo);
+    }
 
-      const { data: actividadesData } = await supabase
-        .from("actividades_asignadas")
-        .select("*, actividad:actividad_id(titulo, descripcion, tipo)")
-        .eq("estudiante_id", user.id)
-        .order("fecha_entrega", { ascending: true })
-        .limit(5);
+    const { data: actividadesData } = await supabase
+      .from("actividades_asignadas")
+      .select("*, actividad:actividad_id(titulo, descripcion, tipo_recurso)")
+      .eq("estudiante_id", user.id)
+      .order("fecha_entrega", { ascending: true })
+      .limit(5);
 
-      if (actividadesData) {
-        setActividades(actividadesData);
-      }
+    if (actividadesData) {
+      setActividades(actividadesData);
+    }
 
-      const { data: sesionesData } = await supabase
-        .from("sesiones_zoom")
-        .select("*")
-        .eq("estudiante_id", user.id)
-        .eq("estado", "programada")
-        .order("fecha_hora", { ascending: true })
-        .limit(3);
+    const { data: citasData } = await supabase
+      .from("citas")
+      .select("*")
+      .eq("estudiante_id", user.id)
+      .order("fecha", { ascending: false })
+      .limit(5);
+
+    if (citasData) {
+      setCitas(citasData);
+    }
+
+    const { data: sesionesData } = await supabase
+      .from("sesiones_zoom")
+      .select("*")
+      .eq("estudiante_id", user.id)
+      .eq("estado", "programada")
+      .order("fecha_hora", { ascending: true })
+      .limit(3);
 
       if (sesionesData) {
         setSesiones(sesionesData);
@@ -177,6 +208,27 @@ export default function EstudianteDashboard() {
     setTodayEmotion(emotionId);
     setSavingEmotion(false);
     toast.success("¡Emoción registrada!");
+  };
+
+  const handleActivityFinish = async (puntaje: number) => {
+    if (!activeActivity) return;
+
+    const { error } = await supabase
+      .from("actividades_asignadas")
+      .update({
+        estado: "completada",
+        puntaje: puntaje,
+        fecha_completada: new Date().toISOString(),
+      })
+      .eq("id", activeActivity.id);
+
+    if (error) {
+      toast.error("Error al guardar el progreso");
+    } else {
+      toast.success("¡Actividad completada!");
+      setActiveActivity(null);
+      fetchData();
+    }
   };
 
   const handleLogout = async () => {
@@ -271,11 +323,15 @@ export default function EstudianteDashboard() {
               </div>
             ) : (
               <div className="space-y-4">
-                {actividades.map((act) => (
-                  <div
-                    key={act.id}
-                    className="p-4 rounded-xl border border-gray-100 hover:border-[#3BB4C1]/30 transition-colors"
-                  >
+                  {actividades.map((act) => (
+                    <div
+                      key={act.id}
+                      onClick={() => act.estado !== "completada" && setActiveActivity(act)}
+                      className={`p-4 rounded-xl border border-gray-100 transition-all ${
+                        act.estado !== "completada" ? "hover:border-[#3BB4C1]/30 cursor-pointer hover:bg-gray-50" : "opacity-80"
+                      }`}
+                    >
+
                     <div className="flex items-start justify-between">
                       <div>
                         <h3 className="font-semibold text-gray-800">
@@ -313,12 +369,82 @@ export default function EstudianteDashboard() {
             )}
           </div>
 
-          <div className="space-y-8">
-            <div className="bg-white rounded-2xl p-6 card-shadow">
-              <div className="flex items-center gap-3 mb-6">
-                <User className="w-6 h-6 text-[#3BB4C1]" />
-                <h2 className="text-xl font-bold text-gray-800">Mi Psicólogo</h2>
+            <div className="space-y-8">
+              <div className="bg-white rounded-2xl p-6 card-shadow">
+                <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center gap-3">
+                    <Calendar className="w-6 h-6 text-[#3BB4C1]" />
+                    <h2 className="text-xl font-bold text-gray-800">Mis Citas</h2>
+                  </div>
+                  {psicologo && (
+                    <button
+                      onClick={() => setShowAppointmentModal(true)}
+                      className="p-2 bg-[#3BB4C1]/10 text-[#3BB4C1] rounded-xl hover:bg-[#3BB4C1]/20 transition-all flex items-center gap-2 text-sm font-bold"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Nueva Cita
+                    </button>
+                  )}
+                </div>
+
+                {citas.length === 0 ? (
+                  <div className="text-center py-6 text-gray-500">
+                    <Calendar className="w-10 h-10 mx-auto mb-2 opacity-30" />
+                    <p className="text-sm">No tienes citas programadas</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {citas.map((cita) => (
+                      <div
+                        key={cita.id}
+                        className="p-4 rounded-xl border border-gray-100 relative group"
+                      >
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <p className="font-semibold text-gray-800">
+                              {new Date(cita.fecha + "T" + cita.hora).toLocaleString("es-ES", {
+                                dateStyle: "medium",
+                                timeStyle: "short",
+                              })}
+                            </p>
+                            <span
+                              className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-md mt-1 inline-block ${
+                                cita.estado === "aceptada"
+                                  ? "bg-green-100 text-green-700"
+                                  : cita.estado === "rechazada"
+                                  ? "bg-red-100 text-red-700"
+                                  : cita.estado === "reprogramada"
+                                  ? "bg-blue-100 text-blue-700"
+                                  : "bg-yellow-100 text-yellow-700"
+                              }`}
+                            >
+                              {cita.estado}
+                            </span>
+                          </div>
+                        </div>
+                        {cita.observacion_psicologo && (
+                          <div className="mt-2 p-2 bg-gray-50 rounded-lg text-xs text-gray-600 flex items-start gap-2">
+                            <Info className="w-3.5 h-3.5 text-[#9B8AC4] shrink-0 mt-0.5" />
+                            <p>{cita.observacion_psicologo}</p>
+                          </div>
+                        )}
+                        {cita.estado === "reprogramada" && cita.fecha_sugerida && (
+                          <div className="mt-2 p-2 bg-blue-50 rounded-lg text-xs text-blue-700 font-medium">
+                            Sugerencia: {new Date(cita.fecha_sugerida + "T" + cita.hora_sugerida).toLocaleString("es-ES")}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
+
+              <div className="bg-white rounded-2xl p-6 card-shadow">
+                <div className="flex items-center gap-3 mb-6">
+                  <User className="w-6 h-6 text-[#3BB4C1]" />
+                  <h2 className="text-xl font-bold text-gray-800">Mi Psicólogo</h2>
+                </div>
+
               {psicologo ? (
                 <div className="flex items-center gap-4">
                   <div className="w-16 h-16 bg-gradient-to-br from-[#3BB4C1] to-[#9B8AC4] rounded-full flex items-center justify-center">
@@ -381,6 +507,25 @@ export default function EstudianteDashboard() {
           </div>
         </div>
       </main>
+
+      {showAppointmentModal && psicologo && (
+        <AppointmentModal
+          psicologoId={psicologo.id}
+          onClose={() => setShowAppointmentModal(false)}
+          onSuccess={fetchData}
+        />
+      )}
+
+      {activeActivity && (
+        <ActivityPlayer
+          titulo={activeActivity.actividad.titulo}
+          descripcion={activeActivity.actividad.descripcion}
+          instrucciones={activeActivity.descripcion_personalizada}
+          tipo_recurso={activeActivity.actividad.tipo_recurso}
+          onClose={() => setActiveActivity(null)}
+          onFinish={handleActivityFinish}
+        />
+      )}
     </div>
   );
 }

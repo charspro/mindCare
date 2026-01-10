@@ -65,6 +65,8 @@ export default function AdminDashboard() {
     tipo: "",
     duracion_minutos: "",
     instrucciones: "",
+    tipo_recurso: "texto",
+    url_recurso: "",
   });
 
   useEffect(() => {
@@ -133,6 +135,8 @@ export default function AdminDashboard() {
           tipo: actividadForm.tipo,
           duracion_minutos: parseInt(actividadForm.duracion_minutos) || null,
           instrucciones: actividadForm.instrucciones,
+          tipo_recurso: actividadForm.tipo_recurso,
+          url_recurso: actividadForm.url_recurso,
         })
         .eq("id", editingActividad.id);
 
@@ -148,6 +152,8 @@ export default function AdminDashboard() {
         tipo: actividadForm.tipo,
         duracion_minutos: parseInt(actividadForm.duracion_minutos) || null,
         instrucciones: actividadForm.instrucciones,
+        tipo_recurso: actividadForm.tipo_recurso,
+        url_recurso: actividadForm.url_recurso,
       });
 
       if (error) {
@@ -165,6 +171,8 @@ export default function AdminDashboard() {
       tipo: "",
       duracion_minutos: "",
       instrucciones: "",
+      tipo_recurso: "texto",
+      url_recurso: "",
     });
 
     const { data: actividadesData } = await supabase
@@ -535,8 +543,34 @@ export default function AdminDashboard() {
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-gray-700 font-medium mb-2">Instrucciones</label>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-gray-700 font-medium mb-2">Tipo de Recurso</label>
+                    <select
+                      className="input-style"
+                      value={actividadForm.tipo_recurso}
+                      onChange={(e) => setActividadForm({ ...actividadForm, tipo_recurso: e.target.value })}
+                    >
+                      <option value="texto">Solo Texto</option>
+                      <option value="imagen">Imagen</option>
+                      <option value="audio">Audio</option>
+                      <option value="video">Video</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-gray-700 font-medium mb-2">URL del Recurso</label>
+                    <input
+                      type="url"
+                      className="input-style"
+                      placeholder="https://..."
+                      value={actividadForm.url_recurso}
+                      onChange={(e) => setActividadForm({ ...actividadForm, url_recurso: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-gray-700 font-medium mb-2">Instrucciones</label>
+
                 <textarea
                   className="input-style min-h-[100px]"
                   value={actividadForm.instrucciones}

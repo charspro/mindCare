@@ -8,15 +8,20 @@ import {
   Brain,
   LogOut,
   Users,
-  Calendar,
-  ClipboardList,
-  TrendingUp,
-  Plus,
-  Star,
-  X,
-} from "lucide-react";
+    Calendar,
+    ClipboardList,
+    TrendingUp,
+    Plus,
+    Star,
+    X,
+    FileText,
+    Check,
+    AlertCircle,
+    Clock,
+  } from "lucide-react";
 
 interface Profile {
+  id: string;
   nombres: string;
   apellidos: string;
   codigo_generado: string;
@@ -32,6 +37,31 @@ interface Estudiante {
   nivel_ansiedad_inicial: string;
   test_inicial_completado: boolean;
 }
+
+interface Cita {
+  id: string;
+  estudiante_id: string;
+  fecha: string;
+  hora: string;
+  estado: string;
+  observacion_psicologo: string;
+  fecha_sugerida: string;
+  hora_sugerida: string;
+  estudiante: {
+    nombres: string;
+    apellidos: string;
+  };
+}
+
+interface FichaPsicologica {
+  id: string;
+  estudiante_id: string;
+  motivo_consulta: string;
+  observaciones_clinicas: string;
+  diagnostico: string;
+  plan_tratamiento: string;
+}
+
 
 interface Actividad {
   id: string;
@@ -93,33 +123,50 @@ export default function PsicologoDashboard() {
   const [estudiantes, setEstudiantes] = useState<Estudiante[]>([]);
   const [actividades, setActividades] = useState<Actividad[]>([]);
   const [actividadesAsignadas, setActividadesAsignadas] = useState<ActividadAsignada[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"estudiantes" | "actividades" | "asignadas">("estudiantes");
-  const [selectedEstudiante, setSelectedEstudiante] = useState<Estudiante | null>(null);
-  const [showAssignModal, setShowAssignModal] = useState(false);
-  const [showEvaluateModal, setShowEvaluateModal] = useState(false);
-  const [selectedActividadAsignada, setSelectedActividadAsignada] = useState<ActividadAsignada | null>(null);
-  const [studentHistory, setStudentHistory] = useState<{
-    tests: TestAnsiedad[];
-    emociones: RegistroEmocion[];
-  } | null>(null);
-  const [showHistoryModal, setShowHistoryModal] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [activeTab, setActiveTab] = useState<"estudiantes" | "actividades" | "asignadas" | "citas">("estudiantes");
+    const [selectedEstudiante, setSelectedEstudiante] = useState<Estudiante | null>(null);
+    const [citas, setCitas] = useState<Cita[]>([]);
+    const [showAssignModal, setShowAssignModal] = useState(false);
+    const [showEvaluateModal, setShowEvaluateModal] = useState(false);
+    const [showFichaModal, setShowFichaModal] = useState(false);
+    const [showCitaActionModal, setShowCitaActionModal] = useState(false);
+    const [selectedCita, setSelectedCita] = useState<Cita | null>(null);
+    const [selectedActividadAsignada, setSelectedActividadAsignada] = useState<ActividadAsignada | null>(null);
+    const [studentHistory, setStudentHistory] = useState<{
+      tests: TestAnsiedad[];
+      emociones: RegistroEmocion[];
+    } | null>(null);
+    const [fichaForm, setFichaForm] = useState<FichaPsicologica>({
+      id: "",
+      estudiante_id: "",
+      motivo_consulta: "",
+      observaciones_clinicas: "",
+      diagnostico: "",
+      plan_tratamiento: "",
+    });
+    const [citaActionForm, setCitaActionForm] = useState({
+      estado: "aceptada",
+      observacion: "",
+      fecha_sugerida: "",
+      hora_sugerida: "",
+    });
+    const [showHistoryModal, setShowHistoryModal] = useState(false);
 
-  const [assignForm, setAssignForm] = useState({
-    actividad_id: "",
-    estudiante_id: "",
-    fecha_inicio: "",
-    hora_inicio: "",
-    fecha_entrega: "",
-    descripcion_personalizada: "",
-  });
+    const [assignForm, setAssignForm] = useState({
+      actividad_id: "",
+      estudiante_id: "",
+      fecha_inicio: "",
+      hora_inicio: "",
+      fecha_entrega: "",
+      descripcion_personalizada: "",
+    });
 
-  const [evaluateForm, setEvaluateForm] = useState({
-    nota: "",
-    observacion_clinica: "",
-  });
+    const [evaluateForm, setEvaluateForm] = useState({
+      nota: "",
+      observacion_clinica: "",
+    });
 
-  useEffect(() => {
     const fetchData = async () => {
       const {
         data: { user },
@@ -169,15 +216,101 @@ export default function PsicologoDashboard() {
         setActividadesAsignadas(asignadasData);
       }
 
+      const { data: citasData } = await supabase
+        .from("citas")
+        .select("*, estudiante:estudiante_id(nombres, apellidos)")
+        .eq("psicologo_id", user.id)
+        .order("fecha", { ascending: false });
+
+      if (citasData) {
+        setCitas(citasData);
+      }
+
       setLoading(false);
     };
 
-    fetchData();
-  }, []);
+    useEffect(() => {
+      fetchData();
+    }, []);
+
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
     router.push("/auth");
+  };
+
+  const handleCitaAction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCita) return;
+
+    const { error } = await supabase
+      .from("citas")
+      .update({
+        estado: citaActionForm.estado,
+        observacion_psicologo: citaActionForm.observacion,
+        fecha_sugerida: citaActionForm.estado === "reprogramada" ? citaActionForm.fecha_sugerida : null,
+        hora_sugerida: citaActionForm.estado === "reprogramada" ? citaActionForm.hora_sugerida : null,
+      })
+      .eq("id", selectedCita.id);
+
+    if (error) {
+      toast.error("Error al actualizar la cita");
+      return;
+    }
+
+    toast.success("Cita actualizada correctamente");
+    setShowCitaActionModal(false);
+    fetchData();
+  };
+
+  const handleSaveFicha = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fichaForm.estudiante_id) return;
+
+    const { error } = await supabase
+      .from("fichas_psicologicas")
+      .upsert({
+        id: fichaForm.id || undefined,
+        estudiante_id: fichaForm.estudiante_id,
+        psicologo_id: profile?.id,
+        motivo_consulta: fichaForm.motivo_consulta,
+        observaciones_clinicas: fichaForm.observaciones_clinicas,
+        diagnostico: fichaForm.diagnostico,
+        plan_tratamiento: fichaForm.plan_tratamiento,
+        updated_at: new Date().toISOString(),
+      });
+
+    if (error) {
+      toast.error("Error al guardar la ficha");
+      console.error(error);
+      return;
+    }
+
+    toast.success("Ficha guardada exitosamente");
+    setShowFichaModal(false);
+  };
+
+  const openFicha = async (estudiante: Estudiante) => {
+    const { data } = await supabase
+      .from("fichas_psicologicas")
+      .select("*")
+      .eq("estudiante_id", estudiante.id)
+      .single();
+
+    if (data) {
+      setFichaForm(data);
+    } else {
+      setFichaForm({
+        id: "",
+        estudiante_id: estudiante.id,
+        motivo_consulta: "",
+        observaciones_clinicas: "",
+        diagnostico: "",
+        plan_tratamiento: "",
+      });
+    }
+    setSelectedEstudiante(estudiante);
+    setShowFichaModal(true);
   };
 
   const handleAssignActivity = async (e: React.FormEvent) => {
@@ -377,16 +510,26 @@ export default function PsicologoDashboard() {
               <ClipboardList className="w-5 h-5 inline mr-2" />
               Actividades Disponibles
             </button>
-            <button
-              onClick={() => setActiveTab("asignadas")}
-              className={`flex-1 py-4 px-6 font-semibold transition-colors ${
-                activeTab === "asignadas" ? "text-[#3BB4C1] border-b-2 border-[#3BB4C1] bg-[#3BB4C1]/5" : "text-gray-500 hover:text-gray-700"
-              }`}
-            >
-              <Calendar className="w-5 h-5 inline mr-2" />
-              Asignadas
-            </button>
-          </div>
+              <button
+                onClick={() => setActiveTab("asignadas")}
+                className={`flex-1 py-4 px-6 font-semibold transition-colors ${
+                  activeTab === "asignadas" ? "text-[#3BB4C1] border-b-2 border-[#3BB4C1] bg-[#3BB4C1]/5" : "text-gray-500 hover:text-gray-700"
+                }`}
+              >
+                <Calendar className="w-5 h-5 inline mr-2" />
+                Asignadas
+              </button>
+              <button
+                onClick={() => setActiveTab("citas")}
+                className={`flex-1 py-4 px-6 font-semibold transition-colors ${
+                  activeTab === "citas" ? "text-[#3BB4C1] border-b-2 border-[#3BB4C1] bg-[#3BB4C1]/5" : "text-gray-500 hover:text-gray-700"
+                }`}
+              >
+                <Clock className="w-5 h-5 inline mr-2" />
+                Citas
+              </button>
+            </div>
+
 
           <div className="p-6">
             {activeTab === "estudiantes" && (
@@ -416,23 +559,31 @@ export default function PsicologoDashboard() {
                                 Ansiedad: {est.nivel_ansiedad_inicial}
                               </span>
                             )}
-                            <button
-                              onClick={() => viewStudentHistory(est)}
-                              className="p-2 bg-[#3BB4C1]/10 rounded-lg hover:bg-[#3BB4C1]/20 transition-colors"
-                              title="Ver evolución"
-                            >
-                              <TrendingUp className="w-5 h-5 text-[#3BB4C1]" />
-                            </button>
-                            <button
-                              onClick={() => {
-                                setAssignForm({ ...assignForm, estudiante_id: est.id });
-                                setShowAssignModal(true);
-                              }}
-                              className="p-2 bg-[#9B8AC4]/10 rounded-lg hover:bg-[#9B8AC4]/20 transition-colors"
-                              title="Asignar actividad"
-                            >
-                              <Plus className="w-5 h-5 text-[#9B8AC4]" />
-                            </button>
+                              <button
+                                onClick={() => viewStudentHistory(est)}
+                                className="p-2 bg-[#3BB4C1]/10 rounded-lg hover:bg-[#3BB4C1]/20 transition-colors"
+                                title="Ver evolución"
+                              >
+                                <TrendingUp className="w-5 h-5 text-[#3BB4C1]" />
+                              </button>
+                              <button
+                                onClick={() => openFicha(est)}
+                                className="p-2 bg-[#9B8AC4]/10 rounded-lg hover:bg-[#9B8AC4]/20 transition-colors"
+                                title="Ficha Psicológica"
+                              >
+                                <FileText className="w-5 h-5 text-[#9B8AC4]" />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setAssignForm({ ...assignForm, estudiante_id: est.id });
+                                  setShowAssignModal(true);
+                                }}
+                                className="p-2 bg-green-100 rounded-lg hover:bg-green-200 transition-colors"
+                                title="Asignar actividad"
+                              >
+                                <Plus className="w-5 h-5 text-green-600" />
+                              </button>
+
                           </div>
                         </div>
                       </div>
@@ -459,156 +610,381 @@ export default function PsicologoDashboard() {
               </div>
             )}
 
-            {activeTab === "asignadas" && (
-              <div>
-                <div className="flex justify-end mb-4">
-                  <button
-                    onClick={() => setShowAssignModal(true)}
-                    className="btn-primary flex items-center gap-2"
-                  >
-                    <Plus className="w-5 h-5" />
-                    Nueva Asignación
-                  </button>
-                </div>
-                {actividadesAsignadas.length === 0 ? (
-                  <div className="text-center py-12 text-gray-500">
-                    <ClipboardList className="w-16 h-16 mx-auto mb-4 opacity-30" />
-                    <p>No hay actividades asignadas</p>
+              {activeTab === "asignadas" && (
+                <div>
+                  <div className="flex justify-end mb-4">
+                    <button
+                      onClick={() => setShowAssignModal(true)}
+                      className="btn-primary flex items-center gap-2"
+                    >
+                      <Plus className="w-5 h-5" />
+                      Nueva Asignación
+                    </button>
                   </div>
-                ) : (
-                  <div className="space-y-4">
-                    {actividadesAsignadas.map((act) => (
-                      <div key={act.id} className="p-4 rounded-xl border border-gray-100">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <h3 className="font-bold text-gray-800">{act.actividad?.titulo}</h3>
-                            <p className="text-sm text-gray-500">
-                              Estudiante: {act.estudiante?.nombres} {act.estudiante?.apellidos}
-                            </p>
-                            <p className="text-xs text-gray-400 mt-1">
-                              Entrega: {new Date(act.fecha_entrega).toLocaleDateString("es-ES")}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                              act.estado === "evaluada" ? "bg-green-100 text-green-700" :
-                              act.estado === "completada" ? "bg-blue-100 text-blue-700" :
-                              act.estado === "en_progreso" ? "bg-yellow-100 text-yellow-700" :
-                              "bg-gray-100 text-gray-700"
-                            }`}>
-                              {act.estado}
-                            </span>
-                            {act.nota !== null && (
-                              <span className="font-bold text-[#3BB4C1]">{act.nota}/10</span>
-                            )}
-                            {(act.estado === "completada" || act.estado === "en_progreso") && act.estado !== "evaluada" && (
-                              <button
-                                onClick={() => {
-                                  setSelectedActividadAsignada(act);
-                                  setShowEvaluateModal(true);
-                                }}
-                                className="px-3 py-1 bg-[#3BB4C1] text-white rounded-lg text-sm font-medium hover:bg-[#2A9BA7]"
-                              >
-                                Evaluar
-                              </button>
-                            )}
+                  {actividadesAsignadas.length === 0 ? (
+                    <div className="text-center py-12 text-gray-500">
+                      <ClipboardList className="w-16 h-16 mx-auto mb-4 opacity-30" />
+                      <p>No hay actividades asignadas</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {actividadesAsignadas.map((act) => (
+                        <div key={act.id} className="p-4 rounded-xl border border-gray-100">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <h3 className="font-bold text-gray-800">{act.actividad?.titulo}</h3>
+                              <p className="text-sm text-gray-500">
+                                Estudiante: {act.estudiante?.nombres} {act.estudiante?.apellidos}
+                              </p>
+                              <p className="text-xs text-gray-400 mt-1">
+                                Entrega: {new Date(act.fecha_entrega).toLocaleDateString("es-ES")}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                                act.estado === "evaluada" ? "bg-green-100 text-green-700" :
+                                act.estado === "completada" ? "bg-blue-100 text-blue-700" :
+                                act.estado === "en_progreso" ? "bg-yellow-100 text-yellow-700" :
+                                "bg-gray-100 text-gray-700"
+                              }`}>
+                                {act.estado}
+                              </span>
+                              {act.nota !== null && (
+                                <span className="font-bold text-[#3BB4C1]">{act.nota}/10</span>
+                              )}
+                              {(act.estado === "completada" || act.estado === "en_progreso") && act.estado !== "evaluada" && (
+                                <button
+                                  onClick={() => {
+                                    setSelectedActividadAsignada(act);
+                                    setShowEvaluateModal(true);
+                                  }}
+                                  className="px-3 py-1 bg-[#3BB4C1] text-white rounded-lg text-sm font-medium hover:bg-[#2A9BA7]"
+                                >
+                                  Evaluar
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activeTab === "citas" && (
+                <div>
+                  {citas.length === 0 ? (
+                    <div className="text-center py-12 text-gray-500">
+                      <Clock className="w-16 h-16 mx-auto mb-4 opacity-30" />
+                      <p>No hay solicitudes de citas</p>
+                    </div>
+                  ) : (
+                    <div className="grid gap-4">
+                      {citas.map((cita) => (
+                        <div key={cita.id} className="p-4 rounded-xl border border-gray-100 hover:border-[#3BB4C1]/30 transition-colors">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-4">
+                              <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center text-gray-500">
+                                <User className="w-6 h-6" />
+                              </div>
+                              <div>
+                                <h3 className="font-bold text-gray-800">{cita.estudiante?.nombres} {cita.estudiante?.apellidos}</h3>
+                                <div className="flex items-center gap-4 text-sm text-gray-500 mt-1">
+                                  <span className="flex items-center gap-1">
+                                    <Calendar className="w-4 h-4" />
+                                    {new Date(cita.fecha).toLocaleDateString("es-ES")}
+                                  </span>
+                                  <span className="flex items-center gap-1">
+                                    <Clock className="w-4 h-4" />
+                                    {cita.hora.slice(0, 5)}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <span className={`px-3 py-1 rounded-full text-xs font-medium uppercase ${
+                                cita.estado === "aceptada" ? "bg-green-100 text-green-700" :
+                                cita.estado === "rechazada" ? "bg-red-100 text-red-700" :
+                                cita.estado === "reprogramada" ? "bg-blue-100 text-blue-700" :
+                                "bg-yellow-100 text-yellow-700"
+                              }`}>
+                                {cita.estado}
+                              </span>
+                              {cita.estado === "pendiente" && (
+                                <button
+                                  onClick={() => {
+                                    setSelectedCita(cita);
+                                    setCitaActionForm({
+                                      estado: "aceptada",
+                                      observacion: "",
+                                      fecha_sugerida: cita.fecha,
+                                      hora_sugerida: cita.hora,
+                                    });
+                                    setShowCitaActionModal(true);
+                                  }}
+                                  className="px-4 py-2 bg-[#3BB4C1] text-white rounded-xl text-sm font-bold hover:bg-[#2A9BA7] transition-all"
+                                >
+                                  Gestionar
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          {cita.observacion_psicologo && (
+                            <div className="mt-4 p-3 bg-gray-50 rounded-lg text-sm text-gray-600">
+                              <strong>Nota:</strong> {cita.observacion_psicologo}
+                              {cita.estado === "reprogramada" && cita.fecha_sugerida && (
+                                <p className="text-blue-600 font-medium mt-1">
+                                  Sugerido: {new Date(cita.fecha_sugerida).toLocaleDateString("es-ES")} a las {cita.hora_sugerida.slice(0, 5)}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
         </div>
       </main>
 
-      {showAssignModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-lg">
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-bold text-gray-800">Asignar Actividad</h2>
-              <button onClick={() => setShowAssignModal(false)} className="text-gray-400 hover:text-gray-600">
-                <X className="w-6 h-6" />
-              </button>
-            </div>
-            <form onSubmit={handleAssignActivity} className="space-y-4">
-              <div>
-                <label className="block text-gray-700 font-medium mb-2">Estudiante</label>
-                <select
-                  className="input-style"
-                  value={assignForm.estudiante_id}
-                  onChange={(e) => setAssignForm({ ...assignForm, estudiante_id: e.target.value })}
-                  required
-                >
-                  <option value="">Seleccionar estudiante</option>
-                  {estudiantes.map((est) => (
-                    <option key={est.id} value={est.id}>{est.nombres} {est.apellidos}</option>
-                  ))}
-                </select>
+        {showAssignModal && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl p-6 w-full max-w-lg">
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-xl font-bold text-gray-800">Asignar Actividad</h2>
+                <button onClick={() => setShowAssignModal(false)} className="text-gray-400 hover:text-gray-600">
+                  <X className="w-6 h-6" />
+                </button>
               </div>
-              <div>
-                <label className="block text-gray-700 font-medium mb-2">Actividad</label>
-                <select
-                  className="input-style"
-                  value={assignForm.actividad_id}
-                  onChange={(e) => setAssignForm({ ...assignForm, actividad_id: e.target.value })}
-                  required
-                >
-                  <option value="">Seleccionar actividad</option>
-                  {actividades.map((act) => (
-                    <option key={act.id} value={act.id}>{act.titulo}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
+              <form onSubmit={handleAssignActivity} className="space-y-4">
                 <div>
-                  <label className="block text-gray-700 font-medium mb-2">Fecha de inicio</label>
+                  <label className="block text-gray-700 font-medium mb-2">Estudiante</label>
+                  <select
+                    className="input-style"
+                    value={assignForm.estudiante_id}
+                    onChange={(e) => setAssignForm({ ...assignForm, estudiante_id: e.target.value })}
+                    required
+                  >
+                    <option value="">Seleccionar estudiante</option>
+                    {estudiantes.map((est) => (
+                      <option key={est.id} value={est.id}>{est.nombres} {est.apellidos}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-gray-700 font-medium mb-2">Actividad</label>
+                  <select
+                    className="input-style"
+                    value={assignForm.actividad_id}
+                    onChange={(e) => setAssignForm({ ...assignForm, actividad_id: e.target.value })}
+                    required
+                  >
+                    <option value="">Seleccionar actividad</option>
+                    {actividades.map((act) => (
+                      <option key={act.id} value={act.id}>{act.titulo}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-gray-700 font-medium mb-2">Fecha de inicio</label>
+                    <input
+                      type="date"
+                      className="input-style"
+                      value={assignForm.fecha_inicio}
+                      onChange={(e) => setAssignForm({ ...assignForm, fecha_inicio: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-gray-700 font-medium mb-2">Hora</label>
+                    <input
+                      type="time"
+                      className="input-style"
+                      value={assignForm.hora_inicio}
+                      onChange={(e) => setAssignForm({ ...assignForm, hora_inicio: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-gray-700 font-medium mb-2">Fecha de entrega</label>
                   <input
                     type="date"
                     className="input-style"
-                    value={assignForm.fecha_inicio}
-                    onChange={(e) => setAssignForm({ ...assignForm, fecha_inicio: e.target.value })}
+                    value={assignForm.fecha_entrega}
+                    onChange={(e) => setAssignForm({ ...assignForm, fecha_entrega: e.target.value })}
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-gray-700 font-medium mb-2">Hora</label>
-                  <input
-                    type="time"
-                    className="input-style"
-                    value={assignForm.hora_inicio}
-                    onChange={(e) => setAssignForm({ ...assignForm, hora_inicio: e.target.value })}
+                  <label className="block text-gray-700 font-medium mb-2">Descripción personalizada</label>
+                  <textarea
+                    className="input-style min-h-[100px]"
+                    placeholder="Instrucciones adicionales para el estudiante..."
+                    value={assignForm.descripcion_personalizada}
+                    onChange={(e) => setAssignForm({ ...assignForm, descripcion_personalizada: e.target.value })}
                   />
                 </div>
-              </div>
-              <div>
-                <label className="block text-gray-700 font-medium mb-2">Fecha de entrega</label>
-                <input
-                  type="date"
-                  className="input-style"
-                  value={assignForm.fecha_entrega}
-                  onChange={(e) => setAssignForm({ ...assignForm, fecha_entrega: e.target.value })}
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-gray-700 font-medium mb-2">Descripción personalizada</label>
-                <textarea
-                  className="input-style min-h-[100px]"
-                  placeholder="Instrucciones adicionales para el estudiante..."
-                  value={assignForm.descripcion_personalizada}
-                  onChange={(e) => setAssignForm({ ...assignForm, descripcion_personalizada: e.target.value })}
-                />
-              </div>
-              <button type="submit" className="w-full btn-primary">
-                Asignar Actividad
-              </button>
-            </form>
+                <button type="submit" className="w-full btn-primary">
+                  Asignar Actividad
+                </button>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+
+        {showCitaActionModal && selectedCita && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl p-6 w-full max-w-lg">
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-xl font-bold text-gray-800">Gestionar Cita</h2>
+                <button onClick={() => setShowCitaActionModal(false)} className="text-gray-400 hover:text-gray-600">
+                  <X className="w-6 h-6" />
+                </button>
+              </div>
+              <form onSubmit={handleCitaAction} className="space-y-4">
+                <div>
+                  <label className="block text-gray-700 font-medium mb-2">Decisión</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {["aceptada", "rechazada", "reprogramada"].map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => setCitaActionForm({ ...citaActionForm, estado: opt })}
+                        className={`py-2 rounded-xl text-sm font-bold capitalize transition-all ${
+                          citaActionForm.estado === opt
+                            ? "bg-[#3BB4C1] text-white"
+                            : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {citaActionForm.estado === "reprogramada" && (
+                  <div className="grid grid-cols-2 gap-4 p-4 bg-blue-50 rounded-2xl">
+                    <div>
+                      <label className="block text-xs font-bold text-blue-700 mb-1">Nueva Fecha</label>
+                      <input
+                        type="date"
+                        required
+                        className="w-full p-2 rounded-lg border-none text-sm"
+                        value={citaActionForm.fecha_sugerida}
+                        onChange={(e) => setCitaActionForm({ ...citaActionForm, fecha_sugerida: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-blue-700 mb-1">Nueva Hora</label>
+                      <input
+                        type="time"
+                        required
+                        className="w-full p-2 rounded-lg border-none text-sm"
+                        value={citaActionForm.hora_sugerida}
+                        onChange={(e) => setCitaActionForm({ ...citaActionForm, hora_sugerida: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-gray-700 font-medium mb-2">
+                    {citaActionForm.estado === "rechazada" ? "Motivo del rechazo" : "Observaciones"}
+                  </label>
+                  <textarea
+                    required={citaActionForm.estado === "rechazada"}
+                    className="input-style min-h-[100px]"
+                    placeholder="Escribe un mensaje para el estudiante..."
+                    value={citaActionForm.observacion}
+                    onChange={(e) => setCitaActionForm({ ...citaActionForm, observacion: e.target.value })}
+                  />
+                </div>
+
+                <button type="submit" className="w-full btn-primary">
+                  Confirmar Decisión
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {showFichaModal && selectedEstudiante && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overflow-y-auto">
+            <div className="bg-white rounded-3xl p-8 w-full max-w-3xl my-8">
+              <div className="flex items-center justify-between mb-8">
+                <div className="flex items-center gap-4">
+                  <div className="w-14 h-14 bg-[#9B8AC4]/10 rounded-2xl flex items-center justify-center">
+                    <FileText className="w-8 h-8 text-[#9B8AC4]" />
+                  </div>
+                  <div>
+                    <h2 className="text-2xl font-bold text-gray-800">Ficha Psicológica</h2>
+                    <p className="text-gray-500">{selectedEstudiante.nombres} {selectedEstudiante.apellidos} • {selectedEstudiante.carrera}</p>
+                  </div>
+                </div>
+                <button onClick={() => setShowFichaModal(false)} className="p-2 hover:bg-gray-100 rounded-xl transition-colors">
+                  <X className="w-6 h-6 text-gray-400" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveFicha} className="space-y-6">
+                <div className="grid md:grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <label className="text-sm font-bold text-gray-700">Motivo de Consulta</label>
+                    <textarea
+                      required
+                      className="w-full p-4 rounded-2xl border border-gray-100 focus:ring-2 focus:ring-[#9B8AC4] outline-none min-h-[100px]"
+                      value={fichaForm.motivo_consulta}
+                      onChange={(e) => setFichaForm({ ...fichaForm, motivo_consulta: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-bold text-gray-700">Diagnóstico Presuntivo</label>
+                    <textarea
+                      className="w-full p-4 rounded-2xl border border-gray-100 focus:ring-2 focus:ring-[#9B8AC4] outline-none min-h-[100px]"
+                      value={fichaForm.diagnostico}
+                      onChange={(e) => setFichaForm({ ...fichaForm, diagnostico: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-bold text-gray-700">Observaciones Clínicas</label>
+                  <textarea
+                    className="w-full p-4 rounded-2xl border border-gray-100 focus:ring-2 focus:ring-[#9B8AC4] outline-none min-h-[150px]"
+                    placeholder="Describe el estado emocional y progreso del estudiante..."
+                    value={fichaForm.observaciones_clinicas}
+                    onChange={(e) => setFichaForm({ ...fichaForm, observaciones_clinicas: e.target.value })}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-bold text-gray-700">Plan de Tratamiento</label>
+                  <textarea
+                    className="w-full p-4 rounded-2xl border border-gray-100 focus:ring-2 focus:ring-[#9B8AC4] outline-none min-h-[100px]"
+                    value={fichaForm.plan_tratamiento}
+                    onChange={(e) => setFichaForm({ ...fichaForm, plan_tratamiento: e.target.value })}
+                  />
+                </div>
+
+                <div className="flex gap-4">
+                  <button type="button" onClick={() => setShowFichaModal(false)} className="flex-1 py-4 bg-gray-100 text-gray-600 font-bold rounded-2xl hover:bg-gray-200 transition-all">
+                    Cancelar
+                  </button>
+                  <button type="submit" className="flex-[2] py-4 gradient-bg text-white font-bold rounded-2xl shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2">
+                    <Check className="w-5 h-5" />
+                    Guardar Ficha
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
 
       {showEvaluateModal && selectedActividadAsignada && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
