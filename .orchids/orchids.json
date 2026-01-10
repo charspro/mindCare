@@ -5,5 +5,7 @@
   "startupCommands": [
     "bun install; bun dev"
   ],
-  "templateId": "nextjs"
+  "templateId": "nextjs",
+  "vercelProjectId": "prj_qZW2GO4IYIiXF6uOtxZ0k9w9nOuo",
+  "deployedWithUserToken": false
 }
