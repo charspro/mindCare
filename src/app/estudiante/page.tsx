@@ -101,7 +101,8 @@ export default function EstudianteDashboard() {
   const randomMessage =
     motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)];
 
-  const fetchData = async () => {
+  useEffect(() => {
+    const fetchData = async () => {
     const {
       data: { user },
     } = await supabase.auth.getUser();
