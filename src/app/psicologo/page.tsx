@@ -5,6 +5,15 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
 import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
+import {
   Brain,
   LogOut,
   Users,
@@ -701,21 +710,65 @@ export default function PsicologoDashboard() {
         </Modal>
       )}
 
-      {showHistoryModal && (
-        <Modal title="Evolución del Estudiante" onClose={() => setShowHistoryModal(false)}>
-          <div className="space-y-6">
-            <div>
-              <h4 className="font-bold flex items-center gap-2 mb-2"><TrendingUp className="w-4 h-4" /> Tests de Ansiedad</h4>
-              {studentHistory?.tests.map(t => (
-                <div key={t.id} className="text-sm p-2 border-b flex justify-between">
-                  <span>{new Date(t.created_at).toLocaleDateString()}</span>
-                  <span className="font-bold">{t.nivel_ansiedad} ({t.puntaje_total})</span>
+        {showHistoryModal && (
+          <Modal title="Evolución del Estudiante" onClose={() => setShowHistoryModal(false)}>
+            <div className="space-y-6">
+              {studentHistory && studentHistory.tests.length > 0 && (
+                <div className="h-64 w-full bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                  <h4 className="text-sm font-bold text-slate-700 mb-4 flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-[#3BB4C1]" /> Gráfico de Evolución (Puntaje)
+                  </h4>
+                  <ResponsiveContainer width="100%" height="80%">
+                    <LineChart data={[...studentHistory.tests].reverse().map(t => ({
+                      fecha: new Date(t.created_at).toLocaleDateString(),
+                      puntaje: t.puntaje_total
+                    }))}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                      <XAxis dataKey="fecha" fontSize={10} tickMargin={10} />
+                      <YAxis fontSize={10} />
+                      <Tooltip 
+                        contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                        itemStyle={{ color: '#3BB4C1', fontWeight: 'bold' }}
+                      />
+                      <Line 
+                        type="monotone" 
+                        dataKey="puntaje" 
+                        name="Puntaje"
+                        stroke="#3BB4C1" 
+                        strokeWidth={3} 
+                        dot={{ r: 4, fill: '#3BB4C1' }}
+                        activeDot={{ r: 6 }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
                 </div>
-              ))}
+              )}
+
+              <div>
+                <h4 className="font-bold flex items-center gap-2 mb-2"><TrendingUp className="w-4 h-4" /> Historial de Tests</h4>
+                <div className="max-h-48 overflow-y-auto pr-2 space-y-2">
+                  {studentHistory?.tests.map(t => (
+                    <div key={t.id} className="text-sm p-3 bg-white rounded-xl border border-slate-100 flex justify-between items-center shadow-sm">
+                      <div className="flex flex-col">
+                        <span className="font-bold text-slate-700">{new Date(t.created_at).toLocaleDateString()}</span>
+                        <span className="text-[10px] uppercase font-black text-slate-400">{new Date(t.created_at).toLocaleTimeString()}</span>
+                      </div>
+                      <div className="text-right flex items-center gap-2">
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${nivelAnsiedadColors[t.nivel_ansiedad] || "bg-gray-100"}`}>
+                          {t.nivel_ansiedad}
+                        </span>
+                        <span className="font-black text-[#3BB4C1] text-lg">{t.puntaje_total}</span>
+                      </div>
+                    </div>
+                  ))}
+                  {studentHistory?.tests.length === 0 && (
+                    <p className="text-center text-gray-400 italic py-4">No hay tests registrados</p>
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
-        </Modal>
-      )}
+          </Modal>
+        )}
     </div>
   );
 }
