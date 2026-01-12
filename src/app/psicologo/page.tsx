@@ -63,6 +63,7 @@ interface Cita {
   fecha_sugerida: string;
   hora_sugerida: string;
   zoom_url: string;
+  calificacion?: number;
   estudiante: {
     nombres: string;
     apellidos: string;
@@ -195,6 +196,11 @@ export default function PsicologoDashboard() {
   const [showCitaActionModal, setShowCitaActionModal] = useState(false);
   const [selectedCita, setSelectedCita] = useState<Cita | null>(null);
   const [selectedActividadAsignada, setSelectedActividadAsignada] = useState<ActividadAsignada | null>(null);
+  const [selectedPruebaAsignada, setSelectedPruebaAsignada] = useState<PruebaAsignada | null>(null);
+  const [showEvaluatePruebaModal, setShowEvaluatePruebaModal] = useState(false);
+  const [evaluatePruebaForm, setEvaluatePruebaForm] = useState({
+    nota: "",
+  });
   const [fichasHistory, setFichasHistory] = useState<FichaPsicologica[]>([]);
   const [studentHistory, setStudentHistory] = useState<{
     tests: TestAnsiedad[];
@@ -287,6 +293,7 @@ export default function PsicologoDashboard() {
     zoom_url: "",
     fecha: "",
     hora: "",
+    calificacion: 0,
   });
 
   const [showHistoryModal, setShowHistoryModal] = useState(false);
@@ -406,10 +413,11 @@ export default function PsicologoDashboard() {
 
     const { error } = await supabase
       .from("citas")
-      .update({
+        .update({
         estado: citaActionForm.estado,
         observacion_psicologo: citaActionForm.observacion,
         zoom_url: citaActionForm.zoom_url,
+        calificacion: citaActionForm.calificacion,
         fecha: (citaActionForm.estado === "aceptada" || citaActionForm.estado === "reprogramada") && citaActionForm.fecha ? citaActionForm.fecha : selectedCita.fecha,
         hora: (citaActionForm.estado === "aceptada" || citaActionForm.estado === "reprogramada") && citaActionForm.hora ? citaActionForm.hora : selectedCita.hora,
         fecha_sugerida: citaActionForm.estado === "reprogramada" ? citaActionForm.fecha_sugerida : null,
@@ -588,6 +596,28 @@ export default function PsicologoDashboard() {
     fetchData();
   };
 
+  const handleEvaluatePrueba = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPruebaAsignada) return;
+
+    const { error } = await supabase
+      .from("pruebas_asignadas")
+      .update({
+        nota: parseFloat(evaluatePruebaForm.nota),
+        completada: true,
+      })
+      .eq("id", selectedPruebaAsignada.id);
+
+    if (error) {
+      toast.error("Error al evaluar prueba");
+      return;
+    }
+
+    toast.success("Prueba evaluada exitosamente");
+    setShowEvaluatePruebaModal(false);
+    fetchData();
+  };
+
   const viewStudentHistory = async (estudiante: Estudiante) => {
     setSelectedEstudiante(estudiante);
     const { data: testsData } = await supabase
@@ -641,10 +671,18 @@ export default function PsicologoDashboard() {
       .eq("estudiante_id", estudiante.id)
       .order("created_at", { ascending: false });
 
+    const { data: citasData } = await supabase
+      .from("citas")
+      .select("*")
+      .eq("estudiante_id", estudiante.id)
+      .eq("estado", "completada")
+      .not("calificacion", "is", null)
+      .order("fecha", { ascending: false });
+
     // Preparar datos para el gráfico de evolución unificado
     const chartPointsMap: Record<string, any> = {};
 
-    const addPoint = (date: string, key: string, value: number | null) => {
+    const addPoint = (date: string, key: string, value: number | null, name: string) => {
       if (value === null || value === undefined) return;
       const dateStr = new Date(date).toLocaleDateString();
       if (!chartPointsMap[dateStr]) {
@@ -653,23 +691,27 @@ export default function PsicologoDashboard() {
           timestamp: new Date(date).getTime()
         };
       }
-      // Si ya existe un valor para ese día, promediamos o tomamos el último
+      // Guardar el valor y el nombre para el tooltip
       chartPointsMap[dateStr][key] = value;
+      chartPointsMap[dateStr][`${key}_nombre`] = name;
     };
 
     // 1. Tests de Ansiedad (Convertimos de escala 0-40 a 0-20 para unificar)
-    (testsData || []).forEach(t => addPoint(t.created_at, 'ansiedad', t.puntaje_total / 2));
+    (testsData || []).forEach(t => addPoint(t.created_at, 'ansiedad', t.puntaje_total / 2, `Test de Ansiedad (${t.nivel_ansiedad})`));
 
     // 2. Actividades (Escala 0-20)
     (actividadesData || []).filter(a => a.estado === 'evaluada' && a.nota !== null)
-      .forEach(a => addPoint(a.fecha_entrega, 'actividades', a.nota));
+      .forEach(a => addPoint(a.fecha_entrega, 'actividades', a.nota, a.actividad?.titulo || "Tarea"));
 
     // 3. Pruebas (Escala dinámica, usualmente 0-20)
-    (pruebasData || []).filter(p => p.completada && p.resultado?.puntaje !== undefined)
-      .forEach(p => addPoint(p.fecha_fin, 'pruebas', p.resultado.puntaje));
+    (pruebasData || []).filter(p => (p.completada || p.nota !== null))
+      .forEach(p => addPoint(p.fecha_fin || p.created_at, 'pruebas', p.nota || p.resultado?.puntaje, p.titulo));
 
     // 4. Fichas Clínicas (Escala 0-10 -> Convertimos a 0-20 para ponderación)
-    (fichasData || []).forEach(f => addPoint(f.created_at!, 'clinico', (f.calificacion || 0) * 2));
+    (fichasData || []).forEach((f, idx) => addPoint(f.created_at!, 'clinico', (f.calificacion || 0) * 2, `Revisión Clínica #${(fichasData?.length || 0) - idx}`));
+
+    // 5. Citas (Escala 0-20)
+    (citasData || []).forEach(c => addPoint(c.fecha, 'citas', c.calificacion, "Sesión Psicológica"));
 
     const chartData = Object.values(chartPointsMap).sort((a, b) => a.timestamp - b.timestamp);
 
@@ -857,6 +899,14 @@ export default function PsicologoDashboard() {
                         )}
                           <div className="flex flex-col items-end gap-1">
                             <StatusBadge status={p.completada ? "completada" : (new Date() > new Date(p.fecha_fin) && !p.permitir_retrasada ? "vencida" : "pendiente")} />
+                            {!p.nota && (
+                              <button 
+                                onClick={() => { setSelectedPruebaAsignada(p); setShowEvaluatePruebaModal(true); }} 
+                                className="px-3 py-1 bg-[#3BB4C1] text-white rounded-lg text-[10px] font-black uppercase hover:bg-[#2A9BA7] transition-colors"
+                              >
+                                Evaluar
+                              </button>
+                            )}
                           </div>
                       </div>
                     </div>
@@ -876,8 +926,14 @@ export default function PsicologoDashboard() {
                         <p className="text-sm text-gray-500">{new Date(cita.fecha).toLocaleDateString()} {cita.hora.slice(0, 5)}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <StatusBadge status={cita.estado} />
+                      <div className="flex items-center gap-3">
+                        {cita.estado === "completada" && cita.calificacion !== undefined && (
+                          <div className="text-right border-r pr-4 border-slate-100">
+                            <p className="text-[10px] font-black text-slate-400 uppercase">Calificación</p>
+                            <p className="font-black text-[#F59E0B] leading-none">{cita.calificacion}/20</p>
+                          </div>
+                        )}
+                        <StatusBadge status={cita.estado} />
                       <button 
                         onClick={() => {
                           setSelectedCita(cita);
@@ -1268,16 +1324,78 @@ export default function PsicologoDashboard() {
         </Modal>
       )}
 
+      {showEvaluatePruebaModal && (
+        <Modal title="Evaluar Prueba Psicológica" onClose={() => setShowEvaluatePruebaModal(false)}>
+          <form onSubmit={handleEvaluatePrueba} className="space-y-4">
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+              <label className="text-xs font-bold text-gray-500 uppercase tracking-wide flex items-center gap-2">
+                <Star className="w-4 h-4 text-amber-500" /> Calificación de la Prueba (0-20)
+              </label>
+              <div className="flex items-center gap-4 mt-2">
+                <input 
+                  type="range" 
+                  min="0" 
+                  max="20" 
+                  step="0.5"
+                  className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#3BB4C1]" 
+                  value={evaluatePruebaForm.nota || 0} 
+                  onChange={e => setEvaluatePruebaForm({...evaluatePruebaForm, nota: e.target.value})} 
+                />
+                <div className="w-16 h-12 bg-white rounded-xl border-2 border-[#3BB4C1] flex items-center justify-center">
+                  <span className="text-xl font-black text-[#3BB4C1]">{evaluatePruebaForm.nota || 0}</span>
+                </div>
+              </div>
+            </div>
+            <p className="text-xs text-slate-400 italic">Esta nota se utilizará para el gráfico de evolución del estudiante.</p>
+            <button type="submit" className="w-full btn-primary">Guardar Calificación</button>
+          </form>
+        </Modal>
+      )}
+
       {showCitaActionModal && (
         <Modal title="Gestionar Cita" onClose={() => setShowCitaActionModal(false)}>
           <form onSubmit={handleCitaAction} className="space-y-4">
-            <select className="input-style" value={citaActionForm.estado} onChange={e => setCitaActionForm({...citaActionForm, estado: e.target.value})}>
-              <option value="aceptada">Aceptar</option>
-              <option value="rechazada">Rechazar</option>
-              <option value="reprogramada">Reprogramar</option>
-            </select>
-            <input type="url" className="input-style" placeholder="Link de Zoom" value={citaActionForm.zoom_url} onChange={e => setCitaActionForm({...citaActionForm, zoom_url: e.target.value})} />
-            <button type="submit" className="w-full btn-primary">Confirmar</button>
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-gray-500 uppercase">Estado de la Cita</label>
+              <select className="input-style" value={citaActionForm.estado} onChange={e => setCitaActionForm({...citaActionForm, estado: e.target.value})}>
+                <option value="aceptada">Aceptar</option>
+                <option value="rechazada">Rechazar</option>
+                <option value="reprogramada">Reprogramar</option>
+                <option value="completada">Completada / Finalizada</option>
+              </select>
+            </div>
+            
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+              <label className="text-xs font-bold text-gray-500 uppercase tracking-wide flex items-center gap-2">
+                <Star className="w-4 h-4 text-amber-500" /> Calificación de la Sesión (0-20)
+              </label>
+              <div className="flex items-center gap-4 mt-2">
+                <input 
+                  type="range" 
+                  min="0" 
+                  max="20" 
+                  step="0.5"
+                  className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#3BB4C1]" 
+                  value={citaActionForm.calificacion || 0} 
+                  onChange={e => setCitaActionForm({...citaActionForm, calificacion: parseFloat(e.target.value)})} 
+                />
+                <div className="w-16 h-12 bg-white rounded-xl border-2 border-[#3BB4C1] flex items-center justify-center">
+                  <span className="text-xl font-black text-[#3BB4C1]">{citaActionForm.calificacion || 0}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-gray-500 uppercase">Observación / Feedback</label>
+              <textarea className="input-style min-h-[100px]" placeholder="Observaciones del psicólogo..." value={citaActionForm.observacion} onChange={e => setCitaActionForm({...citaActionForm, observacion: e.target.value})} />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-gray-500 uppercase">Link de Videollamada</label>
+              <input type="url" className="input-style" placeholder="Link de Zoom/Meet" value={citaActionForm.zoom_url} onChange={e => setCitaActionForm({...citaActionForm, zoom_url: e.target.value})} />
+            </div>
+
+            <button type="submit" className="w-full btn-primary py-3 text-lg mt-4 shadow-lg shadow-[#3BB4C1]/20">Confirmar Cambios</button>
           </form>
         </Modal>
       )}
@@ -1296,7 +1414,27 @@ export default function PsicologoDashboard() {
                       <XAxis dataKey="fecha" fontSize={10} tickMargin={10} />
                       <YAxis fontSize={10} domain={[0, 20]} />
                       <Tooltip 
-                        contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                        content={({ active, payload, label }) => {
+                          if (active && payload && payload.length) {
+                            return (
+                              <div className="bg-white p-4 rounded-xl shadow-xl border border-slate-100">
+                                <p className="text-xs font-bold text-slate-400 mb-2 uppercase tracking-wider">{label}</p>
+                                {payload.map((entry: any, index: number) => (
+                                  <div key={index} className="flex flex-col mb-2 last:mb-0">
+                                    <div className="flex items-center gap-2">
+                                      <div className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.color }} />
+                                      <span className="text-sm font-bold text-slate-700">{entry.name}: {entry.value}</span>
+                                    </div>
+                                    <span className="text-[10px] text-slate-400 ml-4 italic">
+                                      {entry.payload[`${entry.dataKey}_nombre`] || "Sin nombre"}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          }
+                          return null;
+                        }}
                       />
                       <Legend verticalAlign="top" height={36}/>
                       <Line 
@@ -1304,8 +1442,9 @@ export default function PsicologoDashboard() {
                         dataKey="ansiedad" 
                         name="Ansiedad"
                         stroke="#EF4444" 
-                        strokeWidth={2} 
-                        dot={{ r: 3 }}
+                        strokeWidth={3} 
+                        dot={{ r: 4, fill: "#EF4444", strokeWidth: 2, stroke: "#fff" }}
+                        activeDot={{ r: 6 }}
                         connectNulls
                       />
                       <Line 
@@ -1313,8 +1452,9 @@ export default function PsicologoDashboard() {
                         dataKey="actividades" 
                         name="Tareas/Actividades"
                         stroke="#10B981" 
-                        strokeWidth={2} 
-                        dot={{ r: 3 }}
+                        strokeWidth={3} 
+                        dot={{ r: 4, fill: "#10B981", strokeWidth: 2, stroke: "#fff" }}
+                        activeDot={{ r: 6 }}
                         connectNulls
                       />
                       <Line 
@@ -1322,17 +1462,29 @@ export default function PsicologoDashboard() {
                         dataKey="pruebas" 
                         name="Pruebas Psicol."
                         stroke="#3B82F6" 
-                        strokeWidth={2} 
-                        dot={{ r: 3 }}
+                        strokeWidth={3} 
+                        dot={{ r: 4, fill: "#3B82F6", strokeWidth: 2, stroke: "#fff" }}
+                        activeDot={{ r: 6 }}
                         connectNulls
                       />
                       <Line 
                         type="monotone" 
                         dataKey="clinico" 
-                        name="Eval. Clínica (x2)"
+                        name="Eval. Clínica"
                         stroke="#8B5CF6" 
-                        strokeWidth={2} 
-                        dot={{ r: 3 }}
+                        strokeWidth={3} 
+                        dot={{ r: 4, fill: "#8B5CF6", strokeWidth: 2, stroke: "#fff" }}
+                        activeDot={{ r: 6 }}
+                        connectNulls
+                      />
+                      <Line 
+                        type="monotone" 
+                        dataKey="citas" 
+                        name="Sesiones"
+                        stroke="#F59E0B" 
+                        strokeWidth={3} 
+                        dot={{ r: 4, fill: "#F59E0B", strokeWidth: 2, stroke: "#fff" }}
+                        activeDot={{ r: 6 }}
                         connectNulls
                       />
                     </LineChart>
