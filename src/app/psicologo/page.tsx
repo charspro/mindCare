@@ -47,6 +47,9 @@ interface Estudiante {
   carrera: string;
   nivel_ansiedad_inicial: string;
   test_inicial_completado: boolean;
+  fecha_asignacion?: string;
+  estado_inicial?: number;
+  estado_actual?: number;
 }
 
 interface Cita {
@@ -192,6 +195,9 @@ export default function PsicologoDashboard() {
     tests: TestAnsiedad[];
     emociones: RegistroEmocion[];
     tareas: TareaHistorial[];
+    fichas?: FichaPsicologica[];
+    estado_inicial?: number;
+    estado_actual?: number;
   } | null>(null);
   
   const [fichaForm, setFichaForm] = useState({
@@ -200,6 +206,7 @@ export default function PsicologoDashboard() {
     diagnostico: "",
     plan_tratamiento: "",
     calificacion: 0,
+    fecha: new Date().toISOString().split("T")[0],
   });
 
   const [testForm, setTestForm] = useState({
@@ -414,7 +421,11 @@ export default function PsicologoDashboard() {
     e.preventDefault();
     if (!selectedEstudiante) return;
 
-    const { error } = await supabase
+    // Calcular nuevo estado actual basado en el anterior
+    const ultimoEstadoActual = selectedEstudiante.estado_actual ?? selectedEstudiante.estado_inicial ?? 0;
+    const nuevoEstadoActual = ultimoEstadoActual - (fichaForm.calificacion * 0.2);
+
+    const { error: insertError } = await supabase
       .from("fichas_psicologicas")
       .insert({
         estudiante_id: selectedEstudiante.id,
@@ -426,25 +437,67 @@ export default function PsicologoDashboard() {
         calificacion: fichaForm.calificacion,
       });
 
-    if (error) {
-      toast.error("Error al guardar la ficha");
+    if (insertError) {
+      toast.error("Error al guardar el progreso");
       return;
     }
 
-    toast.success("Ficha agregada al historial");
+    // Actualizar el estado actual en el perfil del estudiante
+    const { error: updateError } = await supabase
+      .from("profiles")
+      .update({ estado_actual: nuevoEstadoActual })
+      .eq("id", selectedEstudiante.id);
+
+    if (updateError) {
+      console.error("Error al actualizar estado_actual:", updateError);
+    }
+
+    toast.success("Nuevo progreso registrado correctamente");
     setShowFichaModal(false);
-    setFichaForm({ motivo_consulta: "", observaciones_clinicas: "", diagnostico: "", plan_tratamiento: "", calificacion: 0 });
+    
+    // Recargar datos de la ficha actual
+    await openFichaHistory({ ...selectedEstudiante, estado_actual: nuevoEstadoActual });
   };
 
   const openFichaHistory = async (estudiante: Estudiante) => {
-    const { data } = await supabase
+    const { data: fichasData } = await supabase
       .from("fichas_psicologicas")
       .select("*")
       .eq("estudiante_id", estudiante.id)
       .order("created_at", { ascending: false });
 
-    setFichasHistory(data || []);
-    setSelectedEstudiante(estudiante);
+    // Si no tiene estado_inicial o estado_actual en el perfil, intentar recuperarlos o calcularlos
+    let estadoInicial = estudiante.estado_inicial;
+    if (estadoInicial === undefined || estadoInicial === null) {
+      const { data: testData } = await supabase
+        .from("test_ansiedad")
+        .select("puntaje_total")
+        .eq("estudiante_id", estudiante.id)
+        .eq("es_test_inicial", true)
+        .single();
+      estadoInicial = testData?.puntaje_total || 0;
+    }
+
+    // Calcular estado actual si no viene del perfil actualizado
+    const progresos = fichasData || [];
+    let estadoActual = estadoInicial;
+    // El cálculo es secuencial: EA = EA_prev - (calif * 0.2)
+    // Esto equivale a: EA = EI - 0.2 * sum(calificaciones)
+    // Pero lo calcularemos desde los más antiguos a los más recientes para ser fieles a la lógica recursiva
+    const progresosCronologicos = [...progresos].reverse();
+    progresosCronologicos.forEach(p => {
+      estadoActual -= (p.calificacion || 0) * 0.2;
+    });
+
+    const estudianteActualizado = {
+      ...estudiante,
+      estado_inicial: estadoInicial,
+      estado_actual: estadoActual,
+      email: estudiante.email || "", // Asegurar que tenemos el email
+    };
+
+    setFichasHistory(progresos);
+    setSelectedEstudiante(estudianteActualizado);
     setShowFichaHistoryModal(true);
   };
 
@@ -566,10 +619,38 @@ export default function PsicologoDashboard() {
       })),
     ].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
 
+    const { data: fichasData } = await supabase
+      .from("fichas_psicologicas")
+      .select("*")
+      .eq("estudiante_id", estudiante.id)
+      .order("created_at", { ascending: false });
+
+    // Calcular estados para consistencia
+    let estadoInicial = estudiante.estado_inicial;
+    if (estadoInicial === undefined || estadoInicial === null) {
+      const { data: testData } = await supabase
+        .from("test_ansiedad")
+        .select("puntaje_total")
+        .eq("estudiante_id", estudiante.id)
+        .eq("es_test_inicial", true)
+        .single();
+      estadoInicial = testData?.puntaje_total || 0;
+    }
+
+    let estadoActual = estadoInicial;
+    const progresos = fichasData || [];
+    const progresosCronologicos = [...progresos].reverse();
+    progresosCronologicos.forEach(p => {
+      estadoActual -= (p.calificacion || 0) * 0.2;
+    });
+
     setStudentHistory({
       tests: testsData || [],
       emociones: emocionesData || [],
       tareas,
+      fichas: progresos,
+      estado_inicial: estadoInicial,
+      estado_actual: estadoActual
     });
     setShowHistoryModal(true);
   };
@@ -748,86 +829,134 @@ export default function PsicologoDashboard() {
 
       {/* Modals are simplified for brevity in this response but implement the same logic as previous version */}
         {showFichaModal && (
-          <Modal title="Nueva Ficha Técnica" onClose={() => setShowFichaModal(false)}>
-            <form onSubmit={handleSaveFicha} className="space-y-5 max-h-[70vh] overflow-y-auto pr-2 custom-scrollbar">
-            <div className="p-4 bg-gradient-to-r from-[#3BB4C1]/10 to-[#9B8AC4]/10 rounded-2xl border border-slate-100">
-              <p className="text-sm font-bold text-slate-700">Estudiante:</p>
-              <p className="text-lg font-black text-[#3BB4C1]">{selectedEstudiante?.nombres} {selectedEstudiante?.apellidos}</p>
-            </div>
-            
-            <div>
-              <label className="text-xs font-bold text-gray-500 uppercase tracking-wide">Motivo de Consulta</label>
-              <textarea className="input-style mt-1" rows={2} placeholder="Descripción del motivo principal..." value={fichaForm.motivo_consulta} onChange={e => setFichaForm({...fichaForm, motivo_consulta: e.target.value})} required />
-            </div>
-            
-            <div>
-              <label className="text-xs font-bold text-gray-500 uppercase tracking-wide">Observaciones Clínicas</label>
-              <textarea className="input-style mt-1" rows={3} placeholder="Notas y observaciones durante la sesión..." value={fichaForm.observaciones_clinicas} onChange={e => setFichaForm({...fichaForm, observaciones_clinicas: e.target.value})} />
-            </div>
-            
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wide">Diagnóstico</label>
-                <textarea className="input-style mt-1" rows={2} placeholder="Diagnóstico preliminar..." value={fichaForm.diagnostico} onChange={e => setFichaForm({...fichaForm, diagnostico: e.target.value})} />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-gray-500 uppercase tracking-wide">Plan de Tratamiento</label>
-                <textarea className="input-style mt-1" rows={2} placeholder="Próximos pasos..." value={fichaForm.plan_tratamiento} onChange={e => setFichaForm({...fichaForm, plan_tratamiento: e.target.value})} />
-              </div>
-            </div>
-            
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
-              <label className="text-xs font-bold text-gray-500 uppercase tracking-wide flex items-center gap-2">
-                <Star className="w-4 h-4 text-amber-500" /> Calificación General (sobre 20)
-              </label>
-              <div className="flex items-center gap-4 mt-2">
+          <Modal title={`Nuevo progreso para : "${selectedEstudiante?.nombres} ${selectedEstudiante?.apellidos}"`} onClose={() => setShowFichaModal(false)}>
+            <form onSubmit={handleSaveFicha} className="space-y-6">
+              <div className="flex items-center gap-4">
+                <label className="text-lg font-bold text-gray-700 w-24">Fecha:</label>
                 <input 
-                  type="range" 
-                  min="0" 
-                  max="20" 
-                  step="0.5"
-                  className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#3BB4C1]" 
-                  value={fichaForm.calificacion} 
-                  onChange={e => setFichaForm({...fichaForm, calificacion: parseFloat(e.target.value)})} 
+                  type="date" 
+                  className="input-style flex-1" 
+                  value={fichaForm.fecha} 
+                  onChange={e => setFichaForm({...fichaForm, fecha: e.target.value})} 
+                  required 
                 />
-                <div className="w-16 h-12 bg-white rounded-xl border-2 border-[#3BB4C1] flex items-center justify-center">
-                  <span className="text-xl font-black text-[#3BB4C1]">{fichaForm.calificacion}</span>
+              </div>
+              
+              <div className="space-y-2">
+                <label className="text-lg font-bold text-gray-700">Observacion:</label>
+                <textarea 
+                  className="input-style w-full min-h-[120px] resize-none" 
+                  placeholder="Type here" 
+                  value={fichaForm.observaciones_clinicas} 
+                  onChange={e => setFichaForm({...fichaForm, observaciones_clinicas: e.target.value})} 
+                  required 
+                />
+              </div>
+              
+              <div className="flex items-center gap-4">
+                <label className="text-lg font-bold text-gray-700 w-28">Calificación:</label>
+                <select 
+                  className="input-style flex-1" 
+                  value={fichaForm.calificacion} 
+                  onChange={e => setFichaForm({...fichaForm, calificacion: parseInt(e.target.value)})}
+                  required
+                >
+                  <option value="">Select</option>
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-xs text-blue-500 italic">Del 1 al 10 o como esten las claificaicones ahi</p>
+              
+              <div className="flex justify-end gap-4 pt-4">
+                <button 
+                  type="button" 
+                  onClick={() => setFichaForm({ ...fichaForm, observaciones_clinicas: "", calificacion: 0, fecha: new Date().toISOString().split("T")[0] })}
+                  className="px-8 py-2 bg-gray-200 text-gray-700 rounded-full font-bold hover:bg-gray-300 transition-colors"
+                >
+                  Limpiar
+                </button>
+                <button 
+                  type="submit" 
+                  className="px-8 py-2 bg-gray-200 text-gray-700 rounded-full font-bold hover:bg-gray-300 transition-colors"
+                >
+                  Crear
+                </button>
+              </div>
+            </form>
+          </Modal>
+        )}
+
+        {showFichaHistoryModal && (
+          <Modal title={`Ficha de "${selectedEstudiante?.nombres} ${selectedEstudiante?.apellidos}"`} onClose={() => setShowFichaHistoryModal(false)}>
+            <div className="space-y-6 max-h-[80vh] overflow-y-auto pr-4 custom-scrollbar">
+              <div className="space-y-1">
+                <p className="text-sm text-gray-600">Estudiante asignado el: "{selectedEstudiante?.fecha_asignacion ? new Date(selectedEstudiante.fecha_asignacion).toLocaleDateString() : new Date().toLocaleDateString()}"</p>
+                <p className="text-sm text-gray-600">Email: {selectedEstudiante?.email}</p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-8 py-4">
+                <div>
+                  <div className="flex items-baseline gap-2">
+                    <h3 className="text-2xl font-bold">Estado inicial:</h3>
+                    <span className="text-2xl font-bold">{selectedEstudiante?.estado_inicial?.toFixed(2)}</span>
+                  </div>
+                  <p className="text-xs text-blue-500 mt-1">Lo que obtuvo el estudiante en su test al registrarse</p>
+                </div>
+                <div>
+                  <div className="flex items-baseline gap-2">
+                    <h3 className="text-2xl font-bold">Estado actual:</h3>
+                    <span className="text-2xl font-bold">{selectedEstudiante?.estado_actual?.toFixed(2)}</span>
+                  </div>
+                  <p className="text-xs text-blue-500 mt-1">El resultado de la Calificacion que pone el psicologo Con cada revision nueva que pone.</p>
+                  <p className="text-[10px] text-blue-500 font-mono mt-1">Formula: estado actual - calificaicon*0.2</p>
                 </div>
               </div>
-              <div className="flex justify-between text-[10px] font-bold text-slate-400 mt-1 px-1">
-                <span>0</span>
-                <span>5</span>
-                <span>10</span>
-                <span>15</span>
-                <span>20</span>
+
+              <div>
+                <h3 className="text-2xl font-bold">Progreso</h3>
+                <p className="text-xs text-blue-500">Se ven desde la mas actual hasta la mas antigua</p>
+                
+                <div className="mt-4 space-y-6">
+                  {fichasHistory.map((f, idx) => (
+                    <div key={f.id} className="p-6 border-2 border-gray-400 rounded-[2rem] relative">
+                      <h4 className="text-2xl font-bold">Revision N. {fichasHistory.length - idx}</h4>
+                      <p className="text-sm text-gray-600 mt-1">Fecha: {new Date(f.created_at!).toLocaleDateString()}</p>
+                      
+                      <div className="mt-4">
+                        <p className="font-bold">Observaciones:</p>
+                        <p className="text-sm text-gray-700 mt-2 leading-relaxed">
+                          {f.observaciones_clinicas}
+                        </p>
+                      </div>
+
+                      <div className="absolute top-1/2 -translate-y-1/2 right-8 text-center">
+                        <p className="text-sm font-bold mb-1">Calificación</p>
+                        <div className="w-16 h-12 border-2 border-gray-400 rounded-2xl flex items-center justify-center">
+                          <span className="text-xl font-bold">{f.calificacion}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {fichasHistory.length === 0 && (
+                    <p className="text-center text-gray-400 italic py-8">No hay progresos registrados</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-col items-center gap-2 pt-6 pb-2">
+                <p className="text-xs text-blue-500">El boton es para asignar ficha nueva</p>
+                <button 
+                  onClick={() => { setShowFichaHistoryModal(false); setShowFichaModal(true); }}
+                  className="px-10 py-2 bg-gray-200 text-gray-700 rounded-xl font-bold hover:bg-gray-300 transition-colors shadow-sm border border-gray-300"
+                >
+                  Nueva Ficha
+                </button>
               </div>
             </div>
-            
-            <button type="submit" className="w-full btn-primary py-3 text-lg shadow-lg shadow-[#3BB4C1]/20">
-              Guardar Ficha Técnica
-            </button>
-          </form>
-        </Modal>
-      )}
-
-      {showFichaHistoryModal && (
-        <Modal title="Historial Clínico" onClose={() => setShowFichaHistoryModal(false)}>
-          <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2">
-            {fichasHistory.length === 0 ? (
-              <p className="text-center text-gray-400 italic py-8">No hay fichas registradas</p>
-            ) : fichasHistory.map(f => (
-              <div key={f.id} className="p-4 bg-gray-50 rounded-xl border border-gray-100">
-                <div className="flex justify-between items-start mb-2">
-                  <span className="text-xs font-bold text-[#9B8AC4]">{new Date(f.created_at!).toLocaleDateString()}</span>
-                  <span className="text-sm font-black text-[#3BB4C1] bg-white px-3 py-1 rounded-full border">{f.calificacion || 0}/20</span>
-                </div>
-                <p className="text-sm font-bold text-gray-700">Motivo: {f.motivo_consulta}</p>
-                <p className="text-xs text-gray-500 mt-1 line-clamp-2">{f.observaciones_clinicas}</p>
-              </div>
-            ))}
-          </div>
-        </Modal>
-      )}
+          </Modal>
+        )}
 
       {showTestModal && (
         <Modal title="Asignar Prueba Evaluativa" onClose={() => setShowTestModal(false)}>
