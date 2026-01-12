@@ -59,6 +59,9 @@ interface Actividad {
   estado: string;
   descripcion_personalizada: string;
   permitir_retrasada: boolean;
+  requiere_archivo: boolean;
+  tipos_archivo: string;
+  permitir_multiples_archivos: boolean;
   actividad: {
     titulo: string;
     descripcion: string;
@@ -237,11 +240,24 @@ export default function EstudianteDashboard() {
     toast.success("¡Emoción registrada!");
   };
 
-  const handleActivityFinish = async (puntaje: number) => {
+  const handleActivityFinish = async (puntaje: number, archivos?: string[]) => {
     if (!activeActivity) return;
-    const { error } = await supabase.from("actividades_asignadas").update({ estado: "completada", puntaje: puntaje, fecha_completada: new Date().toISOString() }).eq("id", activeActivity.id);
+    const { error } = await supabase
+      .from("actividades_asignadas")
+      .update({ 
+        estado: "completada", 
+        puntaje: puntaje, 
+        fecha_completada: new Date().toISOString(),
+        archivos_subidos: archivos || []
+      })
+      .eq("id", activeActivity.id);
+    
     if (error) toast.error("Error al guardar");
-    else { toast.success("¡Actividad completada!"); setActiveActivity(null); fetchData(); }
+    else { 
+      toast.success("¡Actividad completada!"); 
+      setActiveActivity(null); 
+      fetchData(); 
+    }
   };
 
   const handleCancelCita = async (citaId: string) => {
@@ -457,6 +473,9 @@ export default function EstudianteDashboard() {
           instrucciones={activeActivity.actividad.instrucciones || activeActivity.descripcion_personalizada}
           tipo_recurso={activeActivity.actividad.tipo_recurso}
           url_recurso={activeActivity.actividad.url_recurso}
+          requiere_archivo={activeActivity.requiere_archivo}
+          tipos_archivo={activeActivity.tipos_archivo}
+          permitir_multiples_archivos={activeActivity.permitir_multiples_archivos}
           onClose={() => setActiveActivity(null)}
           onFinish={handleActivityFinish}
         />

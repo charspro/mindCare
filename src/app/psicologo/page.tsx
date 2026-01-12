@@ -95,6 +95,9 @@ interface Actividad {
     hora_entrega: string;
     estado: string;
     permitir_retrasada: boolean;
+    requiere_archivo: boolean;
+    tipos_archivo: string;
+    permitir_multiples_archivos: boolean;
     nota: number | null;
     nota_incumplimiento: string | null;
     observacion_clinica: string | null;
@@ -295,6 +298,9 @@ export default function PsicologoDashboard() {
     hora_entrega: "23:59",
     descripcion_personalizada: "",
     permitir_retrasada: false,
+    requiere_archivo: false,
+    tipos_archivo: "",
+    permitir_multiples_archivos: false,
   });
 
   const [evaluateForm, setEvaluateForm] = useState({
@@ -539,6 +545,9 @@ export default function PsicologoDashboard() {
       hora_entrega: assignForm.hora_entrega || "23:59:00",
       descripcion_personalizada: assignForm.descripcion_personalizada,
       permitir_retrasada: assignForm.permitir_retrasada,
+      requiere_archivo: assignForm.requiere_archivo,
+      tipos_archivo: assignForm.tipos_archivo,
+      permitir_multiples_archivos: assignForm.permitir_multiples_archivos,
     });
 
     if (error) {
@@ -1120,16 +1129,60 @@ export default function PsicologoDashboard() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 py-2">
-                    <input 
-                      type="checkbox" 
-                      id="permitir_retrasada_act" 
-                      checked={assignForm.permitir_retrasada} 
-                      onChange={e => setAssignForm({...assignForm, permitir_retrasada: e.target.checked})} 
-                      className="w-4 h-4 text-[#3BB4C1] border-gray-300 rounded focus:ring-[#3BB4C1]" 
-                    />
-                    <label htmlFor="permitir_retrasada_act" className="text-sm font-medium text-gray-700">Permitir retraso (Entrega tardía)</label>
-                  </div>
+                    <div className="flex items-center gap-2 py-2">
+                      <input 
+                        type="checkbox" 
+                        id="permitir_retrasada_act" 
+                        checked={assignForm.permitir_retrasada} 
+                        onChange={e => setAssignForm({...assignForm, permitir_retrasada: e.target.checked})} 
+                        className="w-4 h-4 text-[#3BB4C1] border-gray-300 rounded focus:ring-[#3BB4C1]" 
+                      />
+                      <label htmlFor="permitir_retrasada_act" className="text-sm font-medium text-gray-700">Permitir retraso (Entrega tardía)</label>
+                    </div>
+
+                    <div className="space-y-3 p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                      <div className="flex items-center gap-2">
+                        <input 
+                          type="checkbox" 
+                          id="requiere_archivo" 
+                          checked={assignForm.requiere_archivo} 
+                          onChange={e => setAssignForm({...assignForm, requiere_archivo: e.target.checked})} 
+                          className="w-4 h-4 text-[#3BB4C1] border-gray-300 rounded focus:ring-[#3BB4C1]" 
+                        />
+                        <label htmlFor="requiere_archivo" className="text-sm font-bold text-slate-700">Solicitar entrega de archivos</label>
+                      </div>
+
+                      {assignForm.requiere_archivo && (
+                        <div className="space-y-3 pl-6 animate-in fade-in slide-in-from-top-1 duration-200">
+                          <div>
+                            <label className="text-[10px] font-black text-gray-500 uppercase">Tipos de archivos permitidos</label>
+                            <select 
+                              className="input-style mt-1 bg-white" 
+                              value={assignForm.tipos_archivo} 
+                              onChange={e => setAssignForm({...assignForm, tipos_archivo: e.target.value})}
+                            >
+                              <option value="">Cualquier archivo</option>
+                              <option value="image/*">Imágenes (JPG, PNG, etc)</option>
+                              <option value="video/*">Videos</option>
+                              <option value="audio/*">Audios</option>
+                              <option value="application/pdf">Documentos PDF</option>
+                              <option value="image/*,application/pdf">Imágenes y PDFs</option>
+                            </select>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input 
+                              type="checkbox" 
+                              id="permitir_multiples_archivos" 
+                              checked={assignForm.permitir_multiples_archivos} 
+                              onChange={e => setAssignForm({...assignForm, permitir_multiples_archivos: e.target.checked})} 
+                              className="w-4 h-4 text-[#3BB4C1] border-gray-300 rounded focus:ring-[#3BB4C1]" 
+                            />
+                            <label htmlFor="permitir_multiples_archivos" className="text-xs font-medium text-gray-600">Permitir subir varios archivos</label>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
 
                 <div>
                   <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Instrucciones Personalizadas (Opcional)</label>

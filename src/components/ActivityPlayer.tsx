@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Play, RotateCcw, CheckCircle, Info, Image as ImageIcon, Music, Video, Pause } from "lucide-react";
+import { X, Play, RotateCcw, CheckCircle, Info, Image as ImageIcon, Music, Video, Pause, Upload, Paperclip } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { toast } from "sonner";
 
 interface ActivityPlayerProps {
   titulo: string;
@@ -9,8 +11,11 @@ interface ActivityPlayerProps {
   instrucciones?: string;
   tipo_recurso?: string;
   url_recurso?: string;
+  requiere_archivo?: boolean;
+  tipos_archivo?: string;
+  permitir_multiples_archivos?: boolean;
   onClose: () => void;
-  onFinish: (puntaje: number) => void;
+  onFinish: (puntaje: number, archivos?: string[]) => void;
 }
 
 export function ActivityPlayer({
@@ -19,12 +24,16 @@ export function ActivityPlayer({
   instrucciones,
   tipo_recurso,
   url_recurso,
+  requiere_archivo,
+  tipos_archivo,
+  permitir_multiples_archivos,
   onClose,
   onFinish,
 }: ActivityPlayerProps) {
   const [puntaje, setPuntaje] = useState(5);
   const [loading, setLoading] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [archivosSeleccionados, setArchivosSeleccionados] = useState<File[]>([]);
   
   const pastelGradients = [
     "from-[#E0F7FA] to-[#E1F5FE]",
@@ -40,12 +49,52 @@ export function ActivityPlayer({
     setGradient(pastelGradients[Math.floor(Math.random() * pastelGradients.length)]);
   }, []);
 
-  const handleFinish = () => {
+  const handleFinish = async () => {
+    if (requiere_archivo && archivosSeleccionados.length === 0) {
+      toast.error("Por favor, sube los archivos solicitados antes de finalizar.");
+      return;
+    }
+
     setLoading(true);
-    setTimeout(() => {
-      onFinish(puntaje);
+    try {
+      const supabase = createClient();
+      const urls: string[] = [];
+
+      for (const file of archivosSeleccionados) {
+        const fileExt = file.name.split(".").pop();
+        const fileName = `${Math.random()}.${fileExt}`;
+        const filePath = `${Date.now()}_${fileName}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from("actividades")
+          .upload(filePath, file);
+
+        if (uploadError) throw uploadError;
+
+        const { data: { publicUrl } } = supabase.storage
+          .from("actividades")
+          .getPublicUrl(filePath);
+        
+        urls.push(publicUrl);
+      }
+
+      onFinish(puntaje, urls);
+    } catch (error: any) {
+      toast.error("Error al subir archivos: " + error.message);
+    } finally {
       setLoading(false);
-    }, 1000);
+    }
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      const files = Array.from(e.target.files);
+      if (permitir_multiples_archivos) {
+        setArchivosSeleccionados(prev => [...prev, ...files]);
+      } else {
+        setArchivosSeleccionados([files[0]]);
+      }
+    }
   };
 
     const renderMedia = () => {
@@ -155,10 +204,66 @@ export function ActivityPlayer({
 
             {/* Controls & Feedback Section */}
             <div className="lg:col-span-5 flex flex-col gap-8">
-              <div className="bg-white rounded-3xl p-8 shadow-sm border border-gray-100 flex-1">
-                <h3 className="text-xl font-bold text-gray-800 mb-6">Registro de Progreso</h3>
-                
-                <div className="space-y-10">
+                <div className="bg-white rounded-3xl p-8 shadow-sm border border-gray-100 flex-1 space-y-8">
+                  <h3 className="text-xl font-bold text-gray-800">Registro de Progreso</h3>
+                  
+                  {requiere_archivo && (
+                    <div className="space-y-4 p-6 bg-slate-50 rounded-2xl border border-slate-200 animate-in fade-in slide-in-from-right-4 duration-500">
+                      <div className="flex items-center justify-between">
+                        <label className="text-sm font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                          <Upload className="w-4 h-4 text-[#3BB4C1]" /> Entrega de Archivo
+                        </label>
+                        <span className="text-[10px] font-bold text-[#3BB4C1] bg-white px-2 py-0.5 rounded-full shadow-sm border border-teal-50">
+                          {tipos_archivo ? "Requerido" : "Cualquier formato"}
+                        </span>
+                      </div>
+                      
+                      <div className="relative group">
+                        <input 
+                          type="file" 
+                          id="activity-file" 
+                          className="hidden" 
+                          onChange={handleFileChange} 
+                          multiple={permitir_multiples_archivos}
+                          accept={tipos_archivo}
+                        />
+                        <label 
+                          htmlFor="activity-file" 
+                          className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-slate-300 rounded-2xl cursor-pointer bg-white group-hover:border-[#3BB4C1] group-hover:bg-teal-50/30 transition-all"
+                        >
+                          <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center mb-3 group-hover:bg-[#3BB4C1] group-hover:text-white transition-all text-slate-400">
+                            <Paperclip className="w-6 h-6" />
+                          </div>
+                          <p className="text-xs font-bold text-slate-600">Haz clic para seleccionar</p>
+                          <p className="text-[10px] text-slate-400 mt-1">
+                            {permitir_multiples_archivos ? "Puedes subir varios archivos" : "Sube un solo archivo"}
+                          </p>
+                        </label>
+                      </div>
+
+                      {archivosSeleccionados.length > 0 && (
+                        <div className="space-y-2 max-h-32 overflow-y-auto pr-1">
+                          {archivosSeleccionados.map((file, idx) => (
+                            <div key={idx} className="flex items-center justify-between p-3 bg-white rounded-xl border border-slate-200 animate-in slide-in-from-left-2 duration-300">
+                              <div className="flex items-center gap-3 overflow-hidden">
+                                <Paperclip className="w-4 h-4 text-[#3BB4C1] shrink-0" />
+                                <span className="text-xs font-medium text-slate-700 truncate">{file.name}</span>
+                              </div>
+                              <button 
+                                onClick={() => setArchivosSeleccionados(prev => prev.filter((_, i) => i !== idx))}
+                                className="p-1 hover:bg-red-50 text-slate-300 hover:text-red-500 rounded-lg transition-colors"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="space-y-10">
+
                   <div className="space-y-4">
                     <label className="block text-sm font-bold text-gray-500 uppercase tracking-wider">
                       ¿Cómo calificarías tu satisfacción?
