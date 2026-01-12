@@ -16,8 +16,34 @@ import {
   X,
   Shield,
   AlertTriangle,
-  Calendar,
+    Calendar,
+    Star,
+    Clock,
+    Check,
+    XCircle,
+    FileText,
+    Database,
 } from "lucide-react";
+
+interface Cita {
+  id: string;
+  estudiante_id: string;
+  psicologo_id: string;
+  fecha: string;
+  hora: string;
+  estado: string;
+  zoom_url: string;
+  calificacion: number | null;
+  observacion_psicologo: string;
+  estudiante: {
+    nombres: string;
+    apellidos: string;
+  };
+  psicologo: {
+    nombres: string;
+    apellidos: string;
+  };
+}
 
 interface Profile {
   id: string;
@@ -104,15 +130,41 @@ const nivelAnsiedadColors: Record<string, string> = {
     const [actividades, setActividades] = useState<Actividad[]>([]);
     const [actividadesAsignadas, setActividadesAsignadas] = useState<ActividadAsignada[]>([]);
     const [pruebasAsignadas, setPruebasAsignadas] = useState<PruebaAsignada[]>([]);
+    const [citas, setCitas] = useState<Cita[]>([]);
     const [estudios, setEstudios] = useState<Estudio[]>([]);
     const [loading, setLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState<"usuarios" | "actividades" | "incumplimientos" | "pruebas">("usuarios");
+    const [activeTab, setActiveTab] = useState<"usuarios" | "actividades" | "incumplimientos" | "pruebas" | "citas">("usuarios");
 
   const [filterRole, setFilterRole] = useState<string>("todos");
   const [showActividadModal, setShowActividadModal] = useState(false);
   const [showEstudiosAdminModal, setShowEstudiosAdminModal] = useState(false);
+  const [showAddEstudioModal, setShowAddEstudioModal] = useState(false);
+  const [showRecalificarModal, setShowRecalificarModal] = useState(false);
+  const [showReprogramarCitaModal, setShowReprogramarCitaModal] = useState(false);
+  
   const [selectedPsicologo, setSelectedPsicologo] = useState<Profile | null>(null);
+  const [selectedTarea, setSelectedTarea] = useState<ActividadAsignada | null>(null);
+  const [selectedCita, setSelectedCita] = useState<Cita | null>(null);
+  
   const [editingActividad, setEditingActividad] = useState<Actividad | null>(null);
+
+  const [recalificarForm, setRecalificarForm] = useState({
+    nota: "",
+    observacion: "",
+  });
+
+  const [reprogramarCitaForm, setReprogramarCitaForm] = useState({
+    fecha: "",
+    hora: "",
+    zoom_url: "",
+  });
+
+  const [estudioForm, setEstudioForm] = useState({
+    titulo: "",
+    institucion: "",
+    fecha_obtencion: "",
+    archivo_url: "",
+  });
 
   const [actividadForm, setActividadForm] = useState({
     titulo: "",
@@ -192,9 +244,18 @@ const nivelAnsiedadColors: Record<string, string> = {
           .select("*, estudiante:estudiante_id(nombres, apellidos), psicologo:psicologo_id(nombres, apellidos)")
           .order("created_at", { ascending: false });
 
-        if (pruebasData) {
-          setPruebasAsignadas(pruebasData);
-        }
+          if (pruebasData) {
+            setPruebasAsignadas(pruebasData);
+          }
+
+          const { data: citasData } = await supabase
+            .from("citas")
+            .select("*, estudiante:estudiante_id(nombres, apellidos), psicologo:psicologo_id(nombres, apellidos)")
+            .order("fecha", { ascending: false });
+
+          if (citasData) {
+            setCitas(citasData);
+          }
 
 
       setLoading(false);
@@ -203,10 +264,125 @@ const nivelAnsiedadColors: Record<string, string> = {
     fetchData();
   }, []);
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    router.push("/auth");
-  };
+    const handleLogout = async () => {
+      await supabase.auth.signOut();
+      router.push("/auth");
+    };
+
+    const handleRecalificar = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!selectedTarea) return;
+
+      const { error } = await supabase
+        .from("actividades_asignadas")
+        .update({
+          nota: parseFloat(recalificarForm.nota),
+          observacion_clinica: recalificarForm.observacion,
+          estado: "evaluada",
+        })
+        .eq("id", selectedTarea.id);
+
+      if (error) {
+        toast.error("Error al recalificar");
+        return;
+      }
+
+      toast.success("Tarea recalificada correctamente");
+      setShowRecalificarModal(false);
+      // Actualizar estado local
+      setActividadesAsignadas(actividadesAsignadas.map(a => 
+        a.id === selectedTarea.id 
+          ? { ...a, nota: parseFloat(recalificarForm.nota), estado: "evaluada" } 
+          : a
+      ));
+    };
+
+    const handleReprogramarCita = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!selectedCita) return;
+
+      const { error } = await supabase
+        .from("citas")
+        .update({
+          fecha: reprogramarCitaForm.fecha,
+          hora: reprogramarCitaForm.hora,
+          zoom_url: reprogramarCitaForm.zoom_url,
+          estado: "reprogramada",
+        })
+        .eq("id", selectedCita.id);
+
+      if (error) {
+        toast.error("Error al reprogramar cita");
+        return;
+      }
+
+      toast.success("Cita reprogramada correctamente");
+      setShowReprogramarCitaModal(false);
+      // Actualizar estado local
+      setCitas(citas.map(c => 
+        c.id === selectedCita.id 
+          ? { ...c, fecha: reprogramarCitaForm.fecha, hora: reprogramarCitaForm.hora, estado: "reprogramada" } 
+          : c
+      ));
+    };
+
+    const handleAddEstudioAdmin = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!selectedPsicologo) return;
+
+      const { error } = await supabase
+        .from("estudios_psicologo")
+        .insert({
+          psicologo_id: selectedPsicologo.id,
+          titulo: estudioForm.titulo,
+          institucion: estudioForm.institucion,
+          fecha_obtencion: estudioForm.fecha_obtencion,
+          archivo_url: estudioForm.archivo_url || null,
+        });
+
+      if (error) {
+        toast.error("Error al añadir estudio");
+        return;
+      }
+
+      toast.success("Estudio añadido al psicólogo");
+      setShowAddEstudioModal(false);
+      fetchEstudiosPsicologo(selectedPsicologo.id);
+    };
+
+    const handleSeedTestData = async () => {
+      if (!confirm("¿Deseas generar datos de prueba para psicólogos y estudiantes?")) return;
+      
+      const { data: psicologos } = await supabase.from("profiles").select("id").eq("role", "psicologo");
+      
+      if (!psicologos || psicologos.length === 0) {
+        toast.error("No hay psicólogos en la base de datos");
+        return;
+      }
+
+      const testEstudios = [
+        { titulo: "Magíster en Psicología Clínica", institucion: "Universidad Central", fecha: "2020-05-15" },
+        { titulo: "Especialista en Terapia Cognitiva", institucion: "Instituto de Neurociencias", fecha: "2018-11-20" },
+        { titulo: "Doctorado en Salud Mental", institucion: "Universidad de Buenos Aires", fecha: "2023-01-10" }
+      ];
+
+      for (const psi of psicologos) {
+        // Añadir estudios si no tiene
+        const { count } = await supabase.from("estudios_psicologo").select("*", { count: "exact", head: true }).eq("psicologo_id", psi.id);
+        if (count === 0) {
+          const study = testEstudios[Math.floor(Math.random() * testEstudios.length)];
+          await supabase.from("estudios_psicologo").insert({
+            psicologo_id: psi.id,
+            titulo: study.titulo,
+            institucion: study.institucion,
+            fecha_obtencion: study.fecha,
+            archivo_url: "https://hagohitcffehwdqyubif.supabase.co/storage/v1/object/public/psicologos/seed/certificate_placeholder.pdf"
+          });
+        }
+      }
+
+      toast.success("Datos de prueba generados");
+    };
 
   const handleSaveActividad = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -388,6 +564,14 @@ const nivelAnsiedadColors: Record<string, string> = {
             </span>
           </div>
           <div className="flex items-center gap-4">
+            <button
+              onClick={handleSeedTestData}
+              className="px-4 py-2 bg-slate-800 text-white rounded-xl text-sm font-bold hover:bg-slate-700 transition-all flex items-center gap-2"
+              title="Generar datos de prueba para psicólogos"
+            >
+              <Database className="w-4 h-4" />
+              Seed Test Data
+            </button>
             <div className="text-right text-white hidden sm:block">
               <p className="font-semibold">{profile?.nombres} {profile?.apellidos}</p>
               <p className="text-sm text-white/70">Administrador</p>
@@ -448,44 +632,53 @@ const nivelAnsiedadColors: Record<string, string> = {
         </div>
 
         <div className="bg-white rounded-2xl card-shadow overflow-hidden">
-          <div className="flex border-b">
-            <button
-              onClick={() => setActiveTab("usuarios")}
-              className={`flex-1 py-4 px-6 font-semibold transition-colors ${
-                activeTab === "usuarios" ? "text-[#3BB4C1] border-b-2 border-[#3BB4C1] bg-[#3BB4C1]/5" : "text-gray-500 hover:text-gray-700"
-              }`}
-            >
-              <Users className="w-5 h-5 inline mr-2" />
-              Gestión de Usuarios
-            </button>
-<button
-                onClick={() => setActiveTab("actividades")}
+            <div className="flex border-b">
+              <button
+                onClick={() => setActiveTab("usuarios")}
                 className={`flex-1 py-4 px-6 font-semibold transition-colors ${
-                  activeTab === "actividades" ? "text-[#3BB4C1] border-b-2 border-[#3BB4C1] bg-[#3BB4C1]/5" : "text-gray-500 hover:text-gray-700"
+                  activeTab === "usuarios" ? "text-[#3BB4C1] border-b-2 border-[#3BB4C1] bg-[#3BB4C1]/5" : "text-gray-500 hover:text-gray-700"
                 }`}
               >
-                <ClipboardList className="w-5 h-5 inline mr-2" />
-                Gestión de Actividades
+                <Users className="w-5 h-5 inline mr-2" />
+                Gestión de Usuarios
               </button>
-                <button
-                  onClick={() => setActiveTab("incumplimientos")}
+  <button
+                  onClick={() => setActiveTab("actividades")}
                   className={`flex-1 py-4 px-6 font-semibold transition-colors ${
-                    activeTab === "incumplimientos" ? "text-red-500 border-b-2 border-red-500 bg-red-50" : "text-gray-500 hover:text-gray-700"
+                    activeTab === "actividades" ? "text-[#3BB4C1] border-b-2 border-[#3BB4C1] bg-[#3BB4C1]/5" : "text-gray-500 hover:text-gray-700"
                   }`}
                 >
-                  <AlertTriangle className="w-5 h-5 inline mr-2" />
-                  Incumplimientos ({actividadesAsignadas.filter(a => a.estado === "vencida" || a.nota_incumplimiento).length})
+                  <ClipboardList className="w-5 h-5 inline mr-2" />
+                  Gestión de Actividades
                 </button>
-                <button
-                  onClick={() => setActiveTab("pruebas")}
-                  className={`flex-1 py-4 px-6 font-semibold transition-colors ${
-                    activeTab === "pruebas" ? "text-blue-500 border-b-2 border-blue-500 bg-blue-50" : "text-gray-500 hover:text-gray-700"
-                  }`}
-                >
-                  <Calendar className="w-5 h-5 inline mr-2" />
-                  Pruebas Asig.
-                </button>
-              </div>
+                  <button
+                    onClick={() => setActiveTab("incumplimientos")}
+                    className={`flex-1 py-4 px-6 font-semibold transition-colors ${
+                      activeTab === "incumplimientos" ? "text-red-500 border-b-2 border-red-500 bg-red-50" : "text-gray-500 hover:text-gray-700"
+                    }`}
+                  >
+                    <AlertTriangle className="w-5 h-5 inline mr-2" />
+                    Incumplimientos ({actividadesAsignadas.filter(a => a.estado === "vencida" || a.nota_incumplimiento).length})
+                  </button>
+                  <button
+                    onClick={() => setActiveTab("pruebas")}
+                    className={`flex-1 py-4 px-6 font-semibold transition-colors ${
+                      activeTab === "pruebas" ? "text-blue-500 border-b-2 border-blue-500 bg-blue-50" : "text-gray-500 hover:text-gray-700"
+                    }`}
+                  >
+                    <Calendar className="w-5 h-5 inline mr-2" />
+                    Pruebas Asig.
+                  </button>
+                  <button
+                    onClick={() => setActiveTab("citas")}
+                    className={`flex-1 py-4 px-6 font-semibold transition-colors ${
+                      activeTab === "citas" ? "text-orange-500 border-b-2 border-orange-500 bg-orange-50" : "text-gray-500 hover:text-gray-700"
+                    }`}
+                  >
+                    <Clock className="w-5 h-5 inline mr-2" />
+                    Citas ({citas.length})
+                  </button>
+                </div>
 
 
           <div className="p-6">
@@ -701,10 +894,23 @@ const nivelAnsiedadColors: Record<string, string> = {
                                 }`}>
                                   {act.estado === "vencida" ? "NO REALIZADA" : act.estado}
                                 </span>
-                                {act.nota !== null && (
-                                  <span className="font-bold text-gray-700">Nota: {act.nota}/10</span>
+                                {act.estado === "evaluada" && (
+                                  <button
+                                    onClick={() => {
+                                      setSelectedTarea(act);
+                                      setRecalificarForm({
+                                        nota: act.nota?.toString() || "",
+                                        observacion: act.nota_incumplimiento || "",
+                                      });
+                                      setShowRecalificarModal(true);
+                                    }}
+                                    className="text-[10px] font-bold text-blue-600 uppercase hover:underline"
+                                  >
+                                    Recalificar
+                                  </button>
                                 )}
                               </div>
+                            </div>
                             </div>
                             {act.nota_incumplimiento && (
                               <div className="mt-3 p-3 bg-red-100 rounded-lg border border-red-200">
@@ -763,6 +969,75 @@ const nivelAnsiedadColors: Record<string, string> = {
                             }`}>
                               {p.completada ? "Completada" : "Pendiente"}
                             </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  </div>
+                )}
+
+              {activeTab === "citas" && (
+                <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
+                  <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <Clock className="w-5 h-5 text-orange-500" />
+                    Gestión de Citas (Sesiones)
+                  </h3>
+                  {citas.length === 0 ? (
+                    <div className="text-center py-12 text-gray-500">
+                      <Clock className="w-16 h-16 mx-auto mb-4 opacity-30" />
+                      <p>No hay citas registradas</p>
+                    </div>
+                  ) : (
+                    <div className="grid gap-4">
+                      {citas.map((cita) => (
+                        <div key={cita.id} className="p-4 rounded-xl border border-gray-100 flex items-center justify-between bg-white shadow-sm hover:border-orange-200 transition-all">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h4 className="font-bold text-gray-800">
+                                {cita.estudiante?.nombres} {cita.estudiante?.apellidos}
+                              </h4>
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                                cita.estado === "aceptada" ? "bg-green-100 text-green-700" :
+                                cita.estado === "pendiente" ? "bg-yellow-100 text-yellow-700" :
+                                cita.estado === "reprogramada" ? "bg-blue-100 text-blue-700" :
+                                "bg-gray-100 text-gray-700"
+                              }`}>
+                                {cita.estado}
+                              </span>
+                            </div>
+                            <p className="text-sm text-gray-600">Psicólogo: {cita.psicologo?.nombres} {cita.psicologo?.apellidos}</p>
+                            <div className="flex items-center gap-3 mt-2 text-xs font-bold text-slate-500">
+                              <Calendar className="w-3.5 h-3.5" />
+                              <span>{new Date(cita.fecha).toLocaleDateString()} · {cita.hora.slice(0, 5)}</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => {
+                                setSelectedCita(cita);
+                                setReprogramarCitaForm({
+                                  fecha: cita.fecha,
+                                  hora: cita.hora,
+                                  zoom_url: cita.zoom_url || "",
+                                });
+                                setShowReprogramarCitaModal(true);
+                              }}
+                              className="px-3 py-1.5 bg-orange-100 text-orange-700 rounded-lg text-xs font-bold hover:bg-orange-200 transition-all"
+                            >
+                              Reprogramar
+                            </button>
+                            {cita.zoom_url && (
+                              <a
+                                href={cita.zoom_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100"
+                                title="Link de Videollamada"
+                              >
+                                <Database className="w-4 h-4" />
+                              </a>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -906,15 +1181,27 @@ const nivelAnsiedadColors: Record<string, string> = {
       {showEstudiosAdminModal && selectedPsicologo && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-3xl p-6 w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h2 className="text-xl font-bold text-gray-800">Estudios de {selectedPsicologo.nombres}</h2>
-                <p className="text-sm text-gray-500">Gestión administrativa de títulos y certificados</p>
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h2 className="text-xl font-bold text-gray-800">Estudios de {selectedPsicologo.nombres}</h2>
+                  <p className="text-sm text-gray-500">Gestión administrativa de títulos y certificados</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button 
+                    onClick={() => {
+                      setEstudioForm({ titulo: "", institucion: "", fecha_obtencion: "", archivo_url: "" });
+                      setShowAddEstudioModal(true);
+                    }}
+                    className="p-2 bg-[#3BB4C1] text-white rounded-lg hover:bg-[#2A9BA7] transition-all"
+                    title="Añadir Estudio"
+                  >
+                    <Plus className="w-5 h-5" />
+                  </button>
+                  <button onClick={() => setShowEstudiosAdminModal(false)} className="text-gray-400 hover:text-gray-600">
+                    <X className="w-6 h-6" />
+                  </button>
+                </div>
               </div>
-              <button onClick={() => setShowEstudiosAdminModal(false)} className="text-gray-400 hover:text-gray-600">
-                <X className="w-6 h-6" />
-              </button>
-            </div>
             
             <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-4">
               {estudios.map((est) => (
@@ -942,7 +1229,148 @@ const nivelAnsiedadColors: Record<string, string> = {
             </div>
           </div>
         </div>
-      )}
-    </div>
-  );
-}
+        )}
+
+        {showAddEstudioModal && (
+          <Modal title="Añadir Estudio Profesional" onClose={() => setShowAddEstudioModal(false)}>
+            <form onSubmit={handleAddEstudioAdmin} className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase">Título / Especialidad</label>
+                <input 
+                  type="text" 
+                  className="input-style" 
+                  placeholder="Ej: Licenciatura en Psicología Clínica" 
+                  value={estudioForm.titulo} 
+                  onChange={e => setEstudioForm({...estudioForm, titulo: e.target.value})} 
+                  required 
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase">Institución</label>
+                <input 
+                  type="text" 
+                  className="input-style" 
+                  placeholder="Ej: Universidad Nacional" 
+                  value={estudioForm.institucion} 
+                  onChange={e => setEstudioForm({...estudioForm, institucion: e.target.value})} 
+                  required 
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase">Fecha de Obtención</label>
+                <input 
+                  type="date" 
+                  className="input-style" 
+                  value={estudioForm.fecha_obtencion} 
+                  onChange={e => setEstudioForm({...estudioForm, fecha_obtencion: e.target.value})} 
+                  required 
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase">URL del Certificado (Opcional)</label>
+                <input 
+                  type="text" 
+                  className="input-style" 
+                  placeholder="https://..." 
+                  value={estudioForm.archivo_url} 
+                  onChange={e => setEstudioForm({...estudioForm, archivo_url: e.target.value})} 
+                />
+              </div>
+              <button type="submit" className="w-full btn-primary py-3 text-lg mt-4">
+                Añadir Estudio
+              </button>
+            </form>
+          </Modal>
+        )}
+
+        {showRecalificarModal && selectedTarea && (
+          <Modal title={`Recalificar: ${selectedTarea.actividad?.titulo}`} onClose={() => setShowRecalificarModal(false)}>
+            <form onSubmit={handleRecalificar} className="space-y-4">
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wide flex items-center gap-2">
+                  <Star className="w-4 h-4 text-amber-500" /> Nueva Nota (0-20)
+                </label>
+                <div className="flex items-center gap-4 mt-2">
+                  <input 
+                    type="range" 
+                    min="0" 
+                    max="20" 
+                    step="0.5"
+                    className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#3BB4C1]" 
+                    value={recalificarForm.nota} 
+                    onChange={e => setRecalificarForm({...recalificarForm, nota: e.target.value})} 
+                  />
+                  <div className="w-16 h-12 bg-white rounded-xl border-2 border-[#3BB4C1] flex items-center justify-center">
+                    <span className="text-xl font-black text-[#3BB4C1]">{recalificarForm.nota}</span>
+                  </div>
+                </div>
+              </div>
+              <textarea 
+                className="input-style min-h-[100px]" 
+                placeholder="Motivo de la recalificación..." 
+                value={recalificarForm.observacion} 
+                onChange={e => setRecalificarForm({...recalificarForm, observacion: e.target.value})} 
+              />
+              <button type="submit" className="w-full btn-primary py-3 text-lg mt-4">
+                Guardar Nueva Nota
+              </button>
+            </form>
+          </Modal>
+        )}
+
+        {showReprogramarCitaModal && selectedCita && (
+          <Modal title="Reprogramar Cita" onClose={() => setShowReprogramarCitaModal(false)}>
+            <form onSubmit={handleReprogramarCita} className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase">Nueva Fecha</label>
+                <input 
+                  type="date" 
+                  className="input-style" 
+                  value={reprogramarCitaForm.fecha} 
+                  onChange={e => setReprogramarCitaForm({...reprogramarCitaForm, fecha: e.target.value})} 
+                  required 
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase">Nueva Hora</label>
+                <input 
+                  type="time" 
+                  className="input-style" 
+                  value={reprogramarCitaForm.hora} 
+                  onChange={e => setReprogramarCitaForm({...reprogramarCitaForm, hora: e.target.value})} 
+                  required 
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase">URL de Videollamada</label>
+                <input 
+                  type="url" 
+                  className="input-style" 
+                  value={reprogramarCitaForm.zoom_url} 
+                  onChange={e => setReprogramarCitaForm({...reprogramarCitaForm, zoom_url: e.target.value})} 
+                />
+              </div>
+              <button type="submit" className="w-full btn-primary py-3 text-lg mt-4">
+                Reprogramar Ahora
+              </button>
+            </form>
+          </Modal>
+        )}
+      </div>
+    );
+  }
+
+  function Modal({ children, title, onClose }: any) {
+    return (
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
+        <div className="bg-white rounded-3xl p-6 w-full max-w-lg shadow-2xl animate-in zoom-in-95 duration-200">
+          <div className="flex justify-between items-center mb-6">
+            <h2 className="text-xl font-bold text-gray-800">{title}</h2>
+            <button onClick={onClose}><X className="w-5 h-5 text-gray-400 hover:text-gray-600" /></button>
+          </div>
+          {children}
+        </div>
+      </div>
+    );
+  }
+

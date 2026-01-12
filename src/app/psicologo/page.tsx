@@ -23,9 +23,10 @@ import {
   ClipboardList,
   TrendingUp,
   Plus,
-  Star,
-  X,
-  FileText,
+    Trash2,
+    Star,
+    X,
+    FileText,
   Check,
   AlertCircle,
   Clock,
@@ -1149,12 +1150,12 @@ export default function PsicologoDashboard() {
                           </div>
                         </div>
                       </div>
-                      <button 
-                        onClick={() => handleDeleteEstudio(est.id)}
-                        className="p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
-                      >
-                        <LogOut className="w-5 h-5 rotate-180" /> {/* Using logout icon as a placeholder for delete if trash is not imported */}
-                      </button>
+                        <button 
+                          onClick={() => handleDeleteEstudio(est.id)}
+                          className="p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
+                        >
+                          <Trash2 className="w-5 h-5" />
+                        </button>
                     </div>
                   ))}
                   {estudios.length === 0 && (
