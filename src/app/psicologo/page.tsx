@@ -1455,7 +1455,13 @@ export default function PsicologoDashboard() {
                           return null;
                         }}
                       />
-                      <Legend verticalAlign="top" height={36}/>
+                      <Legend 
+                        verticalAlign="bottom" 
+                        height={50} 
+                        wrapperStyle={{ paddingTop: '20px' }}
+                        iconType="circle"
+                        iconSize={8}
+                      />
                       <Line 
                         type="monotone" 
                         dataKey="ansiedad" 
