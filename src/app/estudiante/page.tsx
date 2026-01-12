@@ -117,6 +117,7 @@ export default function EstudianteDashboard() {
   const [activeActivity, setActiveActivity] = useState<Actividad | null>(null);
   const [activePrueba, setActivePrueba] = useState<PruebaAsignada | null>(null);
   const [motivationalMessage, setMotivationalMessage] = useState("");
+  const [emotionSectionMessage, setEmotionSectionMessage] = useState("");
 
   const fetchData = useCallback(async () => {
     const {
@@ -200,7 +201,17 @@ export default function EstudianteDashboard() {
 
   useEffect(() => {
     fetchData();
-    setMotivationalMessage(motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)]);
+    const heroMsg = motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)];
+    setMotivationalMessage(heroMsg);
+    
+    // Buscar uno diferente para la sección de emoción
+    let sectionMsg = motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)];
+    if (motivationalMessages.length > 1) {
+      while (sectionMsg === heroMsg) {
+        sectionMsg = motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)];
+      }
+    }
+    setEmotionSectionMessage(sectionMsg);
   }, [fetchData]);
 
   const handleEmotionSelect = async (emotionId: string) => {
@@ -215,6 +226,12 @@ export default function EstudianteDashboard() {
       await supabase.from("registro_emociones").insert({ estudiante_id: user.id, emocion: emotionId, fecha: today });
     }
     setTodayEmotion(emotionId);
+    
+    // Si no había mensaje asignado aún para esta sección, asignar uno ahora
+    if (!emotionSectionMessage) {
+      setEmotionSectionMessage(motivationalMessages[Math.floor(Math.random() * motivationalMessages.length)]);
+    }
+    
     setSavingEmotion(false);
     toast.success("¡Emoción registrada!");
   };
@@ -274,19 +291,40 @@ export default function EstudianteDashboard() {
           </div>
         </div>
 
-        <div className="bg-white rounded-3xl p-8 border border-slate-100 shadow-sm">
+        <div className="bg-white rounded-3xl p-8 border border-slate-100 shadow-sm min-h-[200px] flex flex-col justify-center">
           <h2 className="text-2xl font-bold text-slate-800 mb-8 flex items-center gap-3">
-            <Heart className="w-6 h-6 text-[#3BB4C1]" /> ¿Cómo te sientes hoy?
+            <Heart className="w-6 h-6 text-[#3BB4C1]" /> {todayEmotion ? "Tu frase del día" : "¿Cómo te sientes hoy?"}
           </h2>
-          <div className="grid grid-cols-3 md:flex md:justify-between items-end gap-4 max-w-4xl mx-auto">
-            {emojis.map((item) => (
-              <button key={item.id} onClick={() => handleEmotionSelect(item.id)} disabled={savingEmotion} className={`flex flex-col items-center gap-3 p-4 transition-all duration-300 relative ${todayEmotion === item.id ? "scale-110" : "hover:scale-105"}`}>
-                {todayEmotion === item.id && <div className="absolute inset-0 border-2 border-[#3BB4C1] rounded-[2rem] -m-2 bg-teal-50/30 z-0"></div>}
-                <span className="text-5xl md:text-6xl z-10">{item.emoji}</span>
-                <span className={`text-sm font-bold z-10 ${todayEmotion === item.id ? "text-[#3BB4C1]" : "text-slate-400"}`}>{item.label}</span>
-              </button>
-            ))}
-          </div>
+          {todayEmotion ? (
+            <div className="text-center py-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+              <p className="text-2xl md:text-3xl font-medium text-[#3BB4C1] italic italic">
+                "{emotionSectionMessage}"
+              </p>
+              <div className="mt-6 flex justify-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-[#3BB4C1]/20"></div>
+                <div className="w-2 h-2 rounded-full bg-[#3BB4C1]/40"></div>
+                <div className="w-2 h-2 rounded-full bg-[#3BB4C1]/60"></div>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 md:flex md:justify-between items-end gap-4 max-w-4xl mx-auto">
+              {emojis.map((item) => (
+                <button 
+                  key={item.id} 
+                  onClick={() => handleEmotionSelect(item.id)} 
+                  disabled={savingEmotion} 
+                  className="flex flex-col items-center gap-3 p-4 transition-all duration-300 relative hover:scale-110 group"
+                >
+                  <span className="text-5xl md:text-6xl z-10 filter grayscale group-hover:grayscale-0 transition-all duration-500">
+                    {item.emoji}
+                  </span>
+                  <span className="text-sm font-bold z-10 text-slate-400 group-hover:text-[#3BB4C1] transition-colors">
+                    {item.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="grid lg:grid-cols-2 gap-8">
