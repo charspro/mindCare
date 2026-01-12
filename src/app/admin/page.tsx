@@ -111,6 +111,9 @@ const nivelAnsiedadColors: Record<string, string> = {
     url_recurso: "",
   });
 
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+
   useEffect(() => {
     const fetchData = async () => {
       const {
@@ -194,6 +197,31 @@ const nivelAnsiedadColors: Record<string, string> = {
 
   const handleSaveActividad = async (e: React.FormEvent) => {
     e.preventDefault();
+    setUploading(true);
+
+    let finalUrl = actividadForm.url_recurso;
+
+    if (selectedFile) {
+      const fileExt = selectedFile.name.split(".").pop();
+      const fileName = `${Math.random()}.${fileExt}`;
+      const filePath = `recursos/${Date.now()}_${fileName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("actividades")
+        .upload(filePath, selectedFile);
+
+      if (uploadError) {
+        toast.error("Error al subir archivo");
+        setUploading(false);
+        return;
+      }
+
+      const { data: { publicUrl } } = supabase.storage
+        .from("actividades")
+        .getPublicUrl(filePath);
+      
+      finalUrl = publicUrl;
+    }
 
     if (editingActividad) {
       const { error } = await supabase
@@ -205,12 +233,13 @@ const nivelAnsiedadColors: Record<string, string> = {
           duracion_minutos: parseInt(actividadForm.duracion_minutos) || null,
           instrucciones: actividadForm.instrucciones,
           tipo_recurso: actividadForm.tipo_recurso,
-          url_recurso: actividadForm.url_recurso,
+          url_recurso: finalUrl,
         })
         .eq("id", editingActividad.id);
 
       if (error) {
         toast.error("Error al actualizar actividad");
+        setUploading(false);
         return;
       }
       toast.success("Actividad actualizada");
@@ -222,11 +251,12 @@ const nivelAnsiedadColors: Record<string, string> = {
         duracion_minutos: parseInt(actividadForm.duracion_minutos) || null,
         instrucciones: actividadForm.instrucciones,
         tipo_recurso: actividadForm.tipo_recurso,
-        url_recurso: actividadForm.url_recurso,
+        url_recurso: finalUrl,
       });
 
       if (error) {
         toast.error("Error al crear actividad");
+        setUploading(false);
         return;
       }
       toast.success("Actividad creada");
@@ -234,6 +264,7 @@ const nivelAnsiedadColors: Record<string, string> = {
 
     setShowActividadModal(false);
     setEditingActividad(null);
+    setSelectedFile(null);
     setActividadForm({
       titulo: "",
       descripcion: "",
@@ -243,6 +274,7 @@ const nivelAnsiedadColors: Record<string, string> = {
       tipo_recurso: "texto",
       url_recurso: "",
     });
+    setUploading(false);
 
     const { data: actividadesData } = await supabase
       .from("actividades")
@@ -506,20 +538,24 @@ const nivelAnsiedadColors: Record<string, string> = {
             {activeTab === "actividades" && (
               <div>
                 <div className="flex justify-end mb-6">
-                  <button
-                    onClick={() => {
-                      setEditingActividad(null);
-                      setActividadForm({
-                        titulo: "",
-                        descripcion: "",
-                        tipo: "",
-                        duracion_minutos: "",
-                        instrucciones: "",
-                      });
-                      setShowActividadModal(true);
-                    }}
-                    className="btn-primary flex items-center gap-2"
-                  >
+                    <button
+                      onClick={() => {
+                        setEditingActividad(null);
+                        setSelectedFile(null);
+                        setActividadForm({
+                          titulo: "",
+                          descripcion: "",
+                          tipo: "",
+                          duracion_minutos: "",
+                          instrucciones: "",
+                          tipo_recurso: "texto",
+                          url_recurso: "",
+                        });
+                        setShowActividadModal(true);
+                      }}
+                      className="btn-primary flex items-center gap-2"
+                    >
+
                     <Plus className="w-5 h-5" />
                     Nueva Actividad
                   </button>
@@ -540,20 +576,24 @@ const nivelAnsiedadColors: Record<string, string> = {
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => {
-                              setEditingActividad(act);
-                              setActividadForm({
-                                titulo: act.titulo,
-                                descripcion: act.descripcion,
-                                tipo: act.tipo,
-                                duracion_minutos: act.duracion_minutos?.toString() || "",
-                                instrucciones: act.instrucciones || "",
-                              });
-                              setShowActividadModal(true);
-                            }}
-                            className="p-2 text-[#3BB4C1] hover:bg-[#3BB4C1]/10 rounded-lg transition-colors"
-                          >
+                            <button
+                              onClick={() => {
+                                setEditingActividad(act);
+                                setSelectedFile(null);
+                                setActividadForm({
+                                  titulo: act.titulo,
+                                  descripcion: act.descripcion,
+                                  tipo: act.tipo,
+                                  duracion_minutos: act.duracion_minutos?.toString() || "",
+                                  instrucciones: act.instrucciones || "",
+                                  tipo_recurso: (act as any).tipo_recurso || "texto",
+                                  url_recurso: (act as any).url_recurso || "",
+                                });
+                                setShowActividadModal(true);
+                              }}
+                              className="p-2 text-[#3BB4C1] hover:bg-[#3BB4C1]/10 rounded-lg transition-colors"
+                            >
+
                             <Edit className="w-5 h-5" />
                           </button>
                           <button
@@ -741,31 +781,59 @@ const nivelAnsiedadColors: Record<string, string> = {
                   />
                 </div>
               </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-gray-700 font-medium mb-2">Tipo de Recurso</label>
-                    <select
-                      className="input-style"
-                      value={actividadForm.tipo_recurso}
-                      onChange={(e) => setActividadForm({ ...actividadForm, tipo_recurso: e.target.value })}
-                    >
-                      <option value="texto">Solo Texto</option>
-                      <option value="imagen">Imagen</option>
-                      <option value="audio">Audio</option>
-                      <option value="video">Video</option>
-                    </select>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-gray-700 font-medium mb-2">Tipo de Recurso</label>
+                      <select
+                        className="input-style"
+                        value={actividadForm.tipo_recurso}
+                        onChange={(e) => {
+                          setActividadForm({ ...actividadForm, tipo_recurso: e.target.value });
+                          setSelectedFile(null);
+                        }}
+                      >
+                        <option value="texto">Solo Texto</option>
+                        <option value="imagen">Imagen</option>
+                        <option value="audio">Audio</option>
+                        <option value="video">Video</option>
+                      </select>
+                    </div>
+                    <div>
+                      {actividadForm.tipo_recurso !== "texto" ? (
+                        <>
+                          <label className="block text-gray-700 font-medium mb-2">Cargar Archivo</label>
+                          <input
+                            type="file"
+                            className="input-style pt-2"
+                            accept={
+                              actividadForm.tipo_recurso === "imagen" ? "image/*" :
+                              actividadForm.tipo_recurso === "audio" ? "audio/*" :
+                              actividadForm.tipo_recurso === "video" ? "video/*" : "*"
+                            }
+                            onChange={(e) => {
+                              if (e.target.files?.[0]) {
+                                setSelectedFile(e.target.files[0]);
+                              }
+                            }}
+                          />
+                          {actividadForm.url_recurso && !selectedFile && (
+                            <p className="text-[10px] text-[#3BB4C1] mt-1 truncate">Archivo actual: {actividadForm.url_recurso.split("/").pop()}</p>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <label className="block text-gray-700 font-medium mb-2 opacity-50">URL (No requerido)</label>
+                          <input
+                            type="text"
+                            className="input-style opacity-50 cursor-not-allowed"
+                            disabled
+                            placeholder="Solo para recursos externos"
+                          />
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-gray-700 font-medium mb-2">URL del Recurso</label>
-                    <input
-                      type="url"
-                      className="input-style"
-                      placeholder="https://..."
-                      value={actividadForm.url_recurso}
-                      onChange={(e) => setActividadForm({ ...actividadForm, url_recurso: e.target.value })}
-                    />
-                  </div>
-                </div>
+
                 <div>
                   <label className="block text-gray-700 font-medium mb-2">Instrucciones</label>
 
