@@ -570,8 +570,8 @@ const nivelAnsiedadColors: Record<string, string> = {
                 </div>
               )}
 
-              {activeTab === "incumplimientos" && (
-                <div>
+                {activeTab === "incumplimientos" && (
+                  <div className="max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
                   <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
                     <AlertTriangle className="w-5 h-5 text-red-500" />
                     Actividades Vencidas e Incumplimientos
@@ -627,8 +627,8 @@ const nivelAnsiedadColors: Record<string, string> = {
                 </div>
                 )}
 
-              {activeTab === "pruebas" && (
-                <div className="space-y-4">
+                {activeTab === "pruebas" && (
+                  <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
                   <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
                     <Calendar className="w-5 h-5 text-blue-500" />
                     Pruebas Evaluativas Asignadas

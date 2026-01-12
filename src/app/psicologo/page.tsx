@@ -675,8 +675,8 @@ export default function PsicologoDashboard() {
               </div>
             )}
 
-              {activeTab === "pruebas" && (
-                <div className="space-y-4">
+                {activeTab === "pruebas" && (
+                  <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
                   {pruebasAsignadas.map((p) => (
                     <div key={p.id} className="p-4 rounded-xl border border-gray-100 flex items-center justify-between">
                       <div>
@@ -747,9 +747,9 @@ export default function PsicologoDashboard() {
       </main>
 
       {/* Modals are simplified for brevity in this response but implement the same logic as previous version */}
-      {showFichaModal && (
-        <Modal title="Nueva Ficha Técnica" onClose={() => setShowFichaModal(false)}>
-          <form onSubmit={handleSaveFicha} className="space-y-5">
+        {showFichaModal && (
+          <Modal title="Nueva Ficha Técnica" onClose={() => setShowFichaModal(false)}>
+            <form onSubmit={handleSaveFicha} className="space-y-5 max-h-[70vh] overflow-y-auto pr-2 custom-scrollbar">
             <div className="p-4 bg-gradient-to-r from-[#3BB4C1]/10 to-[#9B8AC4]/10 rounded-2xl border border-slate-100">
               <p className="text-sm font-bold text-slate-700">Estudiante:</p>
               <p className="text-lg font-black text-[#3BB4C1]">{selectedEstudiante?.nombres} {selectedEstudiante?.apellidos}</p>
