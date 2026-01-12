@@ -11,6 +11,7 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
+  Legend,
   ResponsiveContainer,
 } from "recharts";
 import {
@@ -200,6 +201,7 @@ export default function PsicologoDashboard() {
     emociones: RegistroEmocion[];
     tareas: TareaHistorial[];
     fichas?: FichaPsicologica[];
+    chartData?: any[];
     estado_inicial?: number;
     estado_actual?: number;
   } | null>(null);
@@ -639,6 +641,38 @@ export default function PsicologoDashboard() {
       .eq("estudiante_id", estudiante.id)
       .order("created_at", { ascending: false });
 
+    // Preparar datos para el gráfico de evolución unificado
+    const chartPointsMap: Record<string, any> = {};
+
+    const addPoint = (date: string, key: string, value: number | null) => {
+      if (value === null || value === undefined) return;
+      const dateStr = new Date(date).toLocaleDateString();
+      if (!chartPointsMap[dateStr]) {
+        chartPointsMap[dateStr] = { 
+          fecha: dateStr,
+          timestamp: new Date(date).getTime()
+        };
+      }
+      // Si ya existe un valor para ese día, promediamos o tomamos el último
+      chartPointsMap[dateStr][key] = value;
+    };
+
+    // 1. Tests de Ansiedad (Convertimos de escala 0-40 a 0-20 para unificar)
+    (testsData || []).forEach(t => addPoint(t.created_at, 'ansiedad', t.puntaje_total / 2));
+
+    // 2. Actividades (Escala 0-20)
+    (actividadesData || []).filter(a => a.estado === 'evaluada' && a.nota !== null)
+      .forEach(a => addPoint(a.fecha_entrega, 'actividades', a.nota));
+
+    // 3. Pruebas (Escala dinámica, usualmente 0-20)
+    (pruebasData || []).filter(p => p.completada && p.resultado?.puntaje !== undefined)
+      .forEach(p => addPoint(p.fecha_fin, 'pruebas', p.resultado.puntaje));
+
+    // 4. Fichas Clínicas (Escala 0-10 -> Convertimos a 0-20 para ponderación)
+    (fichasData || []).forEach(f => addPoint(f.created_at!, 'clinico', (f.calificacion || 0) * 2));
+
+    const chartData = Object.values(chartPointsMap).sort((a, b) => a.timestamp - b.timestamp);
+
     // Calcular estados para consistencia
     let estadoInicial = estudiante.estado_inicial;
     if (estadoInicial === undefined || estadoInicial === null) {
@@ -663,6 +697,7 @@ export default function PsicologoDashboard() {
       emociones: emocionesData || [],
       tareas,
       fichas: progresos,
+      chartData,
       estado_inicial: estadoInicial,
       estado_actual: estadoActual
     });
@@ -1250,31 +1285,55 @@ export default function PsicologoDashboard() {
         {showHistoryModal && (
           <Modal title="Evolución del Estudiante" onClose={() => setShowHistoryModal(false)}>
             <div className="space-y-6 max-h-[70vh] overflow-y-auto pr-2">
-              {studentHistory && studentHistory.tests.length > 0 && (
-                <div className="h-64 w-full bg-slate-50 p-4 rounded-2xl border border-slate-100">
+              {studentHistory && studentHistory.chartData && studentHistory.chartData.length > 0 && (
+                <div className="h-80 w-full bg-slate-50 p-4 rounded-2xl border border-slate-100">
                   <h4 className="text-sm font-bold text-slate-700 mb-4 flex items-center gap-2">
-                    <TrendingUp className="w-4 h-4 text-[#3BB4C1]" /> Gráfico de Evolución (Puntaje)
+                    <TrendingUp className="w-4 h-4 text-[#3BB4C1]" /> Gráfico de Evolución Unificado (Escala 0-20)
                   </h4>
-                  <ResponsiveContainer width="100%" height="80%">
-                    <LineChart data={[...studentHistory.tests].reverse().map(t => ({
-                      fecha: new Date(t.created_at).toLocaleDateString(),
-                      puntaje: t.puntaje_total
-                    }))}>
+                  <ResponsiveContainer width="100%" height="85%">
+                    <LineChart data={studentHistory.chartData}>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
                       <XAxis dataKey="fecha" fontSize={10} tickMargin={10} />
-                      <YAxis fontSize={10} />
+                      <YAxis fontSize={10} domain={[0, 20]} />
                       <Tooltip 
                         contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                        itemStyle={{ color: '#3BB4C1', fontWeight: 'bold' }}
+                      />
+                      <Legend verticalAlign="top" height={36}/>
+                      <Line 
+                        type="monotone" 
+                        dataKey="ansiedad" 
+                        name="Ansiedad"
+                        stroke="#EF4444" 
+                        strokeWidth={2} 
+                        dot={{ r: 3 }}
+                        connectNulls
                       />
                       <Line 
                         type="monotone" 
-                        dataKey="puntaje" 
-                        name="Puntaje"
-                        stroke="#3BB4C1" 
-                        strokeWidth={3} 
-                        dot={{ r: 4, fill: '#3BB4C1' }}
-                        activeDot={{ r: 6 }}
+                        dataKey="actividades" 
+                        name="Tareas/Actividades"
+                        stroke="#10B981" 
+                        strokeWidth={2} 
+                        dot={{ r: 3 }}
+                        connectNulls
+                      />
+                      <Line 
+                        type="monotone" 
+                        dataKey="pruebas" 
+                        name="Pruebas Psicol."
+                        stroke="#3B82F6" 
+                        strokeWidth={2} 
+                        dot={{ r: 3 }}
+                        connectNulls
+                      />
+                      <Line 
+                        type="monotone" 
+                        dataKey="clinico" 
+                        name="Eval. Clínica (x2)"
+                        stroke="#8B5CF6" 
+                        strokeWidth={2} 
+                        dot={{ r: 3 }}
+                        connectNulls
                       />
                     </LineChart>
                   </ResponsiveContainer>
