@@ -373,8 +373,8 @@ export default function PsicologoDashboard() {
       estudiante_id: testForm.estudiante_id,
       titulo: testForm.titulo,
       preguntas: preguntasIniciales,
-      fecha_inicio: testForm.fecha_inicio,
-      fecha_fin: testForm.fecha_fin,
+      fecha_inicio: new Date(testForm.fecha_inicio).toISOString(),
+      fecha_fin: new Date(testForm.fecha_fin).toISOString(),
     });
 
     if (error) {
