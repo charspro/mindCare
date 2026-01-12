@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
-import { Eye, EyeOff, Heart, Shield, Users, Brain } from "lucide-react";
+import { Eye, EyeOff, Heart, Shield, Users, Brain, CheckCircle2, XCircle } from "lucide-react";
 import { Suspense } from "react";
 
 const carreras = [
@@ -39,6 +39,7 @@ function AuthContent() {
   const [role, setRole] = useState<"estudiante" | "psicologo">("estudiante");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
 
   const [loginForm, setLoginForm] = useState({ email: "", password: "" });
   const [registerForm, setRegisterForm] = useState({
@@ -46,11 +47,33 @@ function AuthContent() {
     apellidos: "",
     email: "",
     password: "",
+    confirmPassword: "",
     fecha_nacimiento: "",
     cedula: "",
     carrera: "",
     especialidad: "",
   });
+
+  const [passwordValidation, setPasswordValidation] = useState({
+    length: false,
+    upper: false,
+    lower: false,
+    number: false,
+    special: false,
+    match: false,
+  });
+
+  useEffect(() => {
+    const { password, confirmPassword } = registerForm;
+    setPasswordValidation({
+      length: password.length >= 8,
+      upper: /[A-Z]/.test(password),
+      lower: /[a-z]/.test(password),
+      number: /[0-9]/.test(password),
+      special: /[!@#$%^&*(),.?":{}|<>]/.test(password),
+      match: password.length > 0 && password === confirmPassword,
+    });
+  }, [registerForm.password, registerForm.confirmPassword]);
 
   const supabase = createClient();
 
@@ -64,44 +87,68 @@ function AuthContent() {
     });
 
     if (error) {
-      toast.error("Error al iniciar sesión: " + error.message);
+      if (error.message.includes("Email not confirmed")) {
+        toast.error("Correo no verificado. Por favor revisa tu bandeja de entrada.");
+        setNeedsVerification(true);
+      } else if (error.message.includes("Invalid login credentials")) {
+        toast.error("Usuario no existente o contraseña incorrecta.");
+      } else {
+        toast.error("Error: " + error.message);
+      }
       setLoading(false);
       return;
     }
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role, test_inicial_completado, psicologo_asignado_id")
-      .eq("id", data.user.id)
-      .single();
+    if (data.user) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role, test_inicial_completado, psicologo_asignado_id, is_verified")
+        .eq("id", data.user.id)
+        .single();
 
-    if (profile) {
-      if (profile.role === "admin") {
-        router.push("/admin");
-      } else if (profile.role === "psicologo") {
-        router.push("/psicologo");
-      } else if (profile.role === "estudiante") {
-        if (!profile.psicologo_asignado_id) {
-          router.push("/estudiante/seleccionar-psicologo");
-        } else if (!profile.test_inicial_completado) {
-          router.push("/estudiante/test-inicial");
-        } else {
-          router.push("/estudiante");
+      if (profile) {
+        // Actualizar estado de verificación si es necesario
+        if (!profile.is_verified) {
+          await supabase.from("profiles").update({ is_verified: true }).eq("id", data.user.id);
         }
+
+        if (profile.role === "admin") {
+          router.push("/admin");
+        } else if (profile.role === "psicologo") {
+          router.push("/psicologo");
+        } else if (profile.role === "estudiante") {
+          if (!profile.psicologo_asignado_id) {
+            router.push("/estudiante/seleccionar-psicologo");
+          } else if (!profile.test_inicial_completado) {
+            router.push("/estudiante/test-inicial");
+          } else {
+            router.push("/estudiante");
+          }
+        }
+        toast.success("¡Bienvenido de nuevo!");
       }
     }
-
-    toast.success("¡Bienvenido de nuevo!");
     setLoading(false);
   };
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Validar todas las reglas
+    const allValid = Object.values(passwordValidation).every(v => v);
+    if (!allValid) {
+      toast.error("Por favor cumple con todos los requisitos de seguridad de la contraseña.");
+      return;
+    }
+
     setLoading(true);
 
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email: registerForm.email,
       password: registerForm.password,
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+      }
     });
 
     if (authError) {
@@ -116,6 +163,20 @@ function AuthContent() {
           ? `EST-${Date.now().toString().slice(-6)}`
           : `PSI-${Date.now().toString().slice(-6)}`;
 
+      // Asignar psicólogo aleatorio si es estudiante
+      let psicologoId = null;
+      if (role === "estudiante") {
+        const { data: psicologos } = await supabase
+          .from("profiles")
+          .select("id")
+          .eq("role", "psicologo");
+        
+        if (psicologos && psicologos.length > 0) {
+          const randomIndex = Math.floor(Math.random() * psicologos.length);
+          psicologoId = psicologos[randomIndex].id;
+        }
+      }
+
       const profileData: Record<string, unknown> = {
         id: authData.user.id,
         role: role,
@@ -123,6 +184,8 @@ function AuthContent() {
         apellidos: registerForm.apellidos,
         email: registerForm.email,
         codigo_generado: codigo,
+        psicologo_asignado_id: psicologoId,
+        is_verified: false
       };
 
       if (role === "estudiante") {
@@ -143,17 +206,65 @@ function AuthContent() {
         return;
       }
 
-      toast.success("¡Cuenta creada exitosamente!");
-
-      if (role === "estudiante") {
-        router.push("/estudiante/seleccionar-psicologo");
-      } else {
-        router.push("/psicologo");
-      }
+      setNeedsVerification(true);
+      toast.success("¡Cuenta creada! Revisa tu correo para verificarla.");
     }
 
     setLoading(false);
   };
+
+  const handleResendVerification = async () => {
+    const email = activeTab === "login" ? loginForm.email : registerForm.email;
+    if (!email) {
+      toast.error("Por favor ingresa tu correo electrónico.");
+      return;
+    }
+    
+    setLoading(true);
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email: email,
+    });
+
+    if (error) {
+      toast.error("Error al reenviar: " + error.message);
+    } else {
+      toast.success("Correo de verificación reenviado.");
+    }
+    setLoading(false);
+  };
+
+  if (needsVerification) {
+    return (
+      <div className="min-h-screen flex items-center justify-center gradient-bg p-4">
+        <div className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl text-center space-y-6 animate-fade-in">
+          <div className="w-20 h-20 bg-blue-50 rounded-full flex items-center justify-center mx-auto">
+            <Shield className="w-10 h-10 text-blue-500" />
+          </div>
+          <h2 className="text-3xl font-bold text-gray-800">Verifica tu correo</h2>
+          <p className="text-gray-600">
+            Hemos enviado un enlace de verificación a su correo institucional. 
+            Por favor, confírmelo para poder acceder a su cuenta.
+          </p>
+          <div className="pt-4 space-y-3">
+            <button
+              onClick={handleResendVerification}
+              disabled={loading}
+              className="w-full btn-primary"
+            >
+              {loading ? "Reenviando..." : "Reenviar correo de verificación"}
+            </button>
+            <button
+              onClick={() => setNeedsVerification(false)}
+              className="w-full py-3 text-gray-500 font-medium hover:text-gray-700 transition-colors"
+            >
+              Volver al inicio de sesión
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex">
@@ -364,7 +475,7 @@ function AuthContent() {
               <form onSubmit={handleRegister} className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-gray-700 font-medium mb-2">
+                    <label className="block text-gray-700 font-medium mb-2 text-sm">
                       Nombres
                     </label>
                     <input
@@ -382,7 +493,7 @@ function AuthContent() {
                     />
                   </div>
                   <div>
-                    <label className="block text-gray-700 font-medium mb-2">
+                    <label className="block text-gray-700 font-medium mb-2 text-sm">
                       Apellidos
                     </label>
                     <input
@@ -404,7 +515,7 @@ function AuthContent() {
                 {role === "estudiante" ? (
                   <>
                     <div>
-                      <label className="block text-gray-700 font-medium mb-2">
+                      <label className="block text-gray-700 font-medium mb-2 text-sm">
                         Fecha de nacimiento
                       </label>
                       <input
@@ -422,7 +533,7 @@ function AuthContent() {
 
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-gray-700 font-medium mb-2">
+                        <label className="block text-gray-700 font-medium mb-2 text-sm">
                           Cédula
                         </label>
                         <input
@@ -439,7 +550,7 @@ function AuthContent() {
                         />
                       </div>
                       <div>
-                        <label className="block text-gray-700 font-medium mb-2">
+                        <label className="block text-gray-700 font-medium mb-2 text-sm">
                           Carrera
                         </label>
                         <select
@@ -464,7 +575,7 @@ function AuthContent() {
                   </>
                 ) : (
                   <div>
-                    <label className="block text-gray-700 font-medium mb-2">
+                    <label className="block text-gray-700 font-medium mb-2 text-sm">
                       Especialidad
                     </label>
                     <select
@@ -489,8 +600,8 @@ function AuthContent() {
                 )}
 
                 <div>
-                  <label className="block text-gray-700 font-medium mb-2">
-                    Correo electrónico
+                  <label className="block text-gray-700 font-medium mb-2 text-sm">
+                    Correo institucional
                   </label>
                   <input
                     type="email"
@@ -511,36 +622,59 @@ function AuthContent() {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-gray-700 font-medium mb-2">
-                    Contraseña
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? "text" : "password"}
-                      placeholder="••••••••"
-                      className="input-style pr-12"
-                      value={registerForm.password}
-                      onChange={(e) =>
-                        setRegisterForm({
-                          ...registerForm,
-                          password: e.target.value,
-                        })
-                      }
-                      required
-                      minLength={6}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                    >
-                      {showPassword ? (
-                        <EyeOff className="w-5 h-5" />
-                      ) : (
-                        <Eye className="w-5 h-5" />
-                      )}
-                    </button>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-gray-700 font-medium mb-2 text-sm">
+                      Contraseña
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        placeholder="••••••••"
+                        className="input-style pr-10"
+                        value={registerForm.password}
+                        onChange={(e) =>
+                          setRegisterForm({
+                            ...registerForm,
+                            password: e.target.value,
+                          })
+                        }
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-gray-700 font-medium mb-2 text-sm">
+                      Repetir Contraseña
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        placeholder="••••••••"
+                        className="input-style pr-10"
+                        value={registerForm.confirmPassword}
+                        onChange={(e) =>
+                          setRegisterForm({
+                            ...registerForm,
+                            confirmPassword: e.target.value,
+                          })
+                        }
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Password rules list */}
+                <div className="bg-gray-50 p-4 rounded-xl space-y-2 border border-gray-100">
+                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Requisitos de seguridad:</p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <ValidationItem label="Mínimo 8 caracteres" isValid={passwordValidation.length} />
+                    <ValidationItem label="Una mayúscula" isValid={passwordValidation.upper} />
+                    <ValidationItem label="Una minúscula" isValid={passwordValidation.lower} />
+                    <ValidationItem label="Un número" isValid={passwordValidation.number} />
+                    <ValidationItem label="Un símbolo (!@#...)" isValid={passwordValidation.special} />
+                    <ValidationItem label="Contraseñas coinciden" isValid={passwordValidation.match} />
                   </div>
                 </div>
 
@@ -556,6 +690,21 @@ function AuthContent() {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+function ValidationItem({ label, isValid }: { label: string; isValid: boolean }) {
+  return (
+    <div className="flex items-center gap-2">
+      {isValid ? (
+        <CheckCircle2 className="w-4 h-4 text-green-500" />
+      ) : (
+        <XCircle className="w-4 h-4 text-gray-300" />
+      )}
+      <span className={`text-xs ${isValid ? "text-green-700 font-medium" : "text-gray-400"}`}>
+        {label}
+      </span>
     </div>
   );
 }
