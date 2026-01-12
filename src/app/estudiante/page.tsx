@@ -66,7 +66,7 @@ interface Actividad {
     titulo: string;
     descripcion: string;
     tipo_recurso: string;
-    url_recurso: string;
+    recursos_url: string;
     instrucciones: string;
   };
 }
@@ -147,7 +147,7 @@ export default function EstudianteDashboard() {
     // Tareas
     const { data: actividadesData } = await supabase
       .from("actividades_asignadas")
-      .select("*, actividad:actividad_id(titulo, descripcion, tipo_recurso, url_recurso, instrucciones)")
+      .select("*, actividad:actividad_id(titulo, descripcion, tipo_recurso, recursos_url)")
       .eq("estudiante_id", user.id)
       .order("fecha_entrega", { ascending: true });
 
@@ -472,7 +472,7 @@ export default function EstudianteDashboard() {
           descripcion={activeActivity.actividad.descripcion}
           instrucciones={activeActivity.actividad.instrucciones || activeActivity.descripcion_personalizada}
           tipo_recurso={activeActivity.actividad.tipo_recurso}
-          url_recurso={activeActivity.actividad.url_recurso}
+          url_recurso={activeActivity.actividad.recursos_url}
           requiere_archivo={activeActivity.requiere_archivo}
           tipos_archivo={activeActivity.tipos_archivo}
           permitir_multiples_archivos={activeActivity.permitir_multiples_archivos}
