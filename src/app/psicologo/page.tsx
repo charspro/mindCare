@@ -342,21 +342,21 @@ export default function PsicologoDashboard() {
       setActividades(actividadesData);
     }
 
-    const { data: asignadasData } = await supabase
-      .from("actividades_asignadas")
-      .select("*, estudiante:estudiante_id(nombres, apellidos), actividad:actividad_id(titulo)")
-      .eq("psicologo_id", user.id)
+      const { data: asignadasData } = await supabase
+        .from("actividades_asignadas")
+        .select("*, estudiante:estudiante_id(nombres, apellidos), actividad:actividad_id(titulo, tipo)")
+        .eq("psicologo_id", user.id)
       .order("created_at", { ascending: false });
 
     if (asignadasData) {
       const now = new Date();
-      const updatedData = asignadasData.map((act: ActividadAsignada) => {
-        const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
-        if (act.estado === "pendiente" && now > deadline) {
-          return { ...act, estado: "vencida" };
-        }
-        return act;
-      });
+        const updatedData = asignadasData.map((act: ActividadAsignada) => {
+          const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
+          if (act.estado === "pendiente" && now > deadline) {
+            return { ...act, estado: act.permitir_retrasada ? "pendiente" : "vencida" };
+          }
+          return act;
+        });
       setActividadesAsignadas(updatedData);
     }
 
@@ -743,12 +743,18 @@ export default function PsicologoDashboard() {
                 {actividadesAsignadas.map((act) => (
                   <div key={act.id} className="p-4 rounded-xl border border-gray-100 flex items-center justify-between">
                     <div>
-                      <h3 className="font-bold text-gray-800">{act.actividad?.titulo}</h3>
-                      <p className="text-sm text-gray-500">{act.estudiante?.nombres} {act.estudiante?.apellidos}</p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <p className="text-xs text-gray-400">Vence: {new Date(act.fecha_entrega).toLocaleDateString()} {act.hora_entrega?.slice(0, 5)}</p>
-                        {!act.permitir_retrasada && <span className="text-[10px] text-red-500 font-bold uppercase flex items-center gap-1"><AlertCircle className="w-3 h-3" /> Sin prórroga</span>}
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-bold text-gray-800">{act.actividad?.titulo}</h3>
+                        <span className="text-[10px] bg-slate-100 px-2 py-0.5 rounded-full text-slate-500 font-bold uppercase">{act.actividad?.tipo}</span>
                       </div>
+                      <p className="text-sm text-gray-500">{act.estudiante?.nombres} {act.estudiante?.apellidos}</p>
+                        <div className="flex items-center gap-2 mt-1">
+                          <p className="text-xs text-gray-400">Vence: {new Date(act.fecha_entrega).toLocaleDateString()} {act.hora_entrega?.slice(0, 5)}</p>
+                          {act.estado === "pendiente" && new Date() > new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`) && act.permitir_retrasada && (
+                            <span className="px-2 py-0.5 bg-red-100 text-red-600 rounded text-[10px] font-black uppercase">Atrasada</span>
+                          )}
+                          {!act.permitir_retrasada && <span className="text-[10px] text-red-500 font-bold uppercase flex items-center gap-1"><AlertCircle className="w-3 h-3" /> Sin prórroga</span>}
+                        </div>
                     </div>
                     <div className="flex items-center gap-4">
                       {(act.estado === "completada" || act.estado === "evaluada") && act.nota !== null && (
@@ -789,6 +795,9 @@ export default function PsicologoDashboard() {
                         <p className="text-sm text-gray-500">{p.estudiante?.nombres} {p.estudiante?.apellidos}</p>
                         <div className="flex items-center gap-2 mt-1">
                           <p className="text-xs text-gray-400">Rango: {new Date(p.fecha_inicio).toLocaleDateString()} - {new Date(p.fecha_fin).toLocaleDateString()}</p>
+                          {!p.completada && new Date() > new Date(p.fecha_fin) && p.permitir_retrasada && (
+                            <span className="px-2 py-0.5 bg-red-100 text-red-600 rounded text-[10px] font-black uppercase">Atrasada</span>
+                          )}
                           {!p.permitir_retrasada && <span className="text-[10px] text-red-500 font-bold uppercase flex items-center gap-1"><AlertCircle className="w-3 h-3" /> Sin prórroga</span>}
                         </div>
                       </div>
@@ -800,9 +809,9 @@ export default function PsicologoDashboard() {
                             <p className="text-[10px] font-bold text-slate-500 uppercase mt-0.5">{p.resultado.nivel}</p>
                           </div>
                         )}
-                        <div className="flex flex-col items-end gap-1">
-                          <StatusBadge status={p.completada ? "completada" : "pendiente"} />
-                        </div>
+                          <div className="flex flex-col items-end gap-1">
+                            <StatusBadge status={p.completada ? "completada" : (new Date() > new Date(p.fecha_fin) && !p.permitir_retrasada ? "vencida" : "pendiente")} />
+                          </div>
                       </div>
                     </div>
                   ))}
