@@ -143,78 +143,32 @@ function AuthContent() {
 
     setLoading(true);
 
-    const { data: authData, error: authError } = await supabase.auth.signUp({
-      email: registerForm.email,
-      password: registerForm.password,
-      options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
-      }
-    });
+    try {
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          ...registerForm,
+          role: role,
+        }),
+      });
 
-    if (authError) {
-      if (authError.message.includes("rate limit exceeded")) {
-        toast.error("Has intentado registrarte demasiadas veces. Por favor, espera unos minutos o intenta con otro correo.");
-      } else {
-        toast.error("Error al crear cuenta: " + authError.message);
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Error al registrarse");
       }
+
+      toast.success("¡Cuenta creada con éxito! Ya puedes iniciar sesión.");
+      setActiveTab("login");
+      setLoginForm({ email: registerForm.email, password: registerForm.password });
+    } catch (error: any) {
+      toast.error(error.message);
+    } finally {
       setLoading(false);
-      return;
     }
-
-    if (authData.user) {
-      const codigo =
-        role === "estudiante"
-          ? `EST-${Date.now().toString().slice(-6)}`
-          : `PSI-${Date.now().toString().slice(-6)}`;
-
-      // Asignar psicólogo aleatorio si es estudiante
-      let psicologoId = null;
-      if (role === "estudiante") {
-        const { data: psicologos } = await supabase
-          .from("profiles")
-          .select("id")
-          .eq("role", "psicologo");
-        
-        if (psicologos && psicologos.length > 0) {
-          const randomIndex = Math.floor(Math.random() * psicologos.length);
-          psicologoId = psicologos[randomIndex].id;
-        }
-      }
-
-      const profileData: Record<string, unknown> = {
-        id: authData.user.id,
-        role: role,
-        nombres: registerForm.nombres,
-        apellidos: registerForm.apellidos,
-        email: registerForm.email,
-        codigo_generado: codigo,
-        psicologo_asignado_id: psicologoId,
-        is_verified: false
-      };
-
-      if (role === "estudiante") {
-        profileData.fecha_nacimiento = registerForm.fecha_nacimiento || null;
-        profileData.cedula = registerForm.cedula;
-        profileData.carrera = registerForm.carrera;
-      } else {
-        profileData.especialidad = registerForm.especialidad;
-      }
-
-      const { error: profileError } = await supabase
-        .from("profiles")
-        .insert(profileData);
-
-      if (profileError) {
-        toast.error("Error al crear perfil: " + profileError.message);
-        setLoading(false);
-        return;
-      }
-
-      setNeedsVerification(true);
-      toast.success("¡Cuenta creada! Revisa tu correo para verificarla.");
-    }
-
-    setLoading(false);
   };
 
   const handleResendVerification = async () => {
