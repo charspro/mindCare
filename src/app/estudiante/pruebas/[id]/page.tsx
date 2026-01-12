@@ -12,7 +12,7 @@ export default function PruebaAsignadaPage() {
   const supabase = createClient();
   const [prueba, setPrueba] = useState<any>(null);
   const [currentQuestion, setCurrentQuestion] = useState(0);
-  const [respuestas, setRespuestas] = useState<Record<number, number>>({});
+  const [respuestas, setRespuestas] = useState<Record<number, number | string>>({});
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export default function PruebaAsignadaPage() {
     fetchPrueba();
   }, [id, supabase]);
 
-  const handleRespuesta = (preguntaId: number, valor: number) => {
+  const handleRespuesta = (preguntaId: number, valor: number | string) => {
     setRespuestas({ ...respuestas, [preguntaId]: valor });
   };
 
@@ -73,7 +73,11 @@ export default function PruebaAsignadaPage() {
     }
 
     setSubmitting(true);
-    const puntajeTotal = Object.values(respuestas).reduce((a, b) => a + b, 0);
+    // Solo sumamos los valores numéricos (respuestas de opción múltiple)
+    const puntajeTotal = Object.values(respuestas).reduce((a: number, b) => {
+      if (typeof b === "number") return a + b;
+      return a;
+    }, 0);
     const nivelAnsiedad = calculateNivel(puntajeTotal);
 
     // Guardar en test_ansiedad (historial)
@@ -92,11 +96,19 @@ export default function PruebaAsignadaPage() {
     }
 
     // Actualizar prueba_asignada
+    // Si hay preguntas manuales, la nota final la pondrá el psicólogo
+    const tieneManuales = prueba.preguntas.some((q: any) => q.calificacion_manual);
+
     const { error: updateError } = await supabase
       .from("pruebas_asignadas")
       .update({
         completada: true,
-        resultado: { puntaje: puntajeTotal, nivel: nivelAnsiedad, respuestas: respuestas },
+        resultado: { 
+          puntaje: puntajeTotal, 
+          nivel: nivelAnsiedad, 
+          respuestas: respuestas,
+          requiere_calificacion_manual: tieneManuales
+        },
       })
       .eq("id", id);
 
@@ -147,35 +159,55 @@ export default function PruebaAsignadaPage() {
           <div className="h-full bg-white rounded-full transition-all duration-500" style={{ width: `${progress}%` }} />
         </div>
 
-        <div className="bg-white rounded-3xl p-8 card-shadow">
-          <h2 className="text-xl font-bold text-gray-800 mb-6">{preguntaActual.texto}</h2>
-          <div className="space-y-3 mb-8">
-            {opciones.map((opcion) => (
-              <button
-                key={opcion.valor}
-                onClick={() => handleRespuesta(preguntaActual.id, opcion.valor)}
-                className={`w-full text-left p-4 rounded-xl border-2 transition-all ${
-                  respuestas[preguntaActual.id] === opcion.valor ? "border-[#3BB4C1] bg-[#3BB4C1]/10 text-[#3BB4C1]" : "border-gray-200"
-                }`}
-              >
-                {opcion.texto}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex justify-between">
-            <button onClick={() => setCurrentQuestion(q => Math.max(0, q - 1))} disabled={currentQuestion === 0} className="flex items-center gap-2 text-gray-500">
-              <ChevronLeft className="w-5 h-5" /> Anterior
-            </button>
-            {currentQuestion === preguntas.length - 1 ? (
-              <button onClick={handleSubmit} disabled={submitting} className="btn-primary">{submitting ? "Guardando..." : "Finalizar"}</button>
+          <div className="bg-white rounded-3xl p-8 card-shadow">
+            <h2 className="text-xl font-bold text-gray-800 mb-6">{preguntaActual.texto}</h2>
+            
+            {!preguntaActual.calificacion_manual ? (
+              <div className="space-y-3 mb-8 animate-in fade-in duration-300">
+                {opciones.map((opcion) => (
+                  <button
+                    key={opcion.valor}
+                    onClick={() => handleRespuesta(preguntaActual.id, opcion.valor)}
+                    className={`w-full text-left p-4 rounded-xl border-2 transition-all ${
+                      respuestas[preguntaActual.id] === opcion.valor ? "border-[#3BB4C1] bg-[#3BB4C1]/10 text-[#3BB4C1]" : "border-gray-200"
+                    }`}
+                  >
+                    {opcion.texto}
+                  </button>
+                ))}
+              </div>
             ) : (
-              <button onClick={() => setCurrentQuestion(q => Math.min(preguntas.length - 1, q + 1))} disabled={respuestas[preguntaActual.id] === undefined} className="flex items-center gap-2 text-[#3BB4C1]">
-                Siguiente <ChevronRight className="w-5 h-5" />
-              </button>
+              <div className="mb-8 animate-in zoom-in-95 duration-300">
+                <label className="text-xs font-black text-[#3BB4C1] uppercase mb-2 block tracking-wider">Tu respuesta:</label>
+                <textarea 
+                  className="w-full min-h-[150px] p-4 rounded-2xl border-2 border-slate-100 focus:border-[#3BB4C1] focus:ring-0 transition-all resize-none bg-slate-50/50"
+                  placeholder="Escribe aquí tu respuesta detallada..."
+                  value={(respuestas[preguntaActual.id] as string) || ""}
+                  onChange={(e) => handleRespuesta(preguntaActual.id, e.target.value)}
+                />
+                <p className="text-[10px] text-slate-400 mt-2 italic flex items-center gap-1">
+                  <Brain className="w-3 h-3" /> Esta respuesta será calificada manualmente por tu psicólogo.
+                </p>
+              </div>
             )}
+
+            <div className="flex justify-between">
+              <button onClick={() => setCurrentQuestion(q => Math.max(0, q - 1))} disabled={currentQuestion === 0} className="flex items-center gap-2 text-gray-500">
+                <ChevronLeft className="w-5 h-5" /> Anterior
+              </button>
+              {currentQuestion === preguntas.length - 1 ? (
+                <button onClick={handleSubmit} disabled={submitting || !respuestas[preguntaActual.id]} className="btn-primary">{submitting ? "Guardando..." : "Finalizar"}</button>
+              ) : (
+                <button 
+                  onClick={() => setCurrentQuestion(q => Math.min(preguntas.length - 1, q + 1))} 
+                  disabled={respuestas[preguntaActual.id] === undefined || respuestas[preguntaActual.id] === ""} 
+                  className="flex items-center gap-2 text-[#3BB4C1]"
+                >
+                  Siguiente <ChevronRight className="w-5 h-5" />
+                </button>
+              )}
+            </div>
           </div>
-        </div>
       </div>
     </div>
   );

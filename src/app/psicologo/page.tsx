@@ -232,6 +232,7 @@ export default function PsicologoDashboard() {
       { 
         id: 1, 
         texto: "¿Con qué frecuencia te sientes nervioso o ansioso?", 
+        calificacion_manual: false,
         opciones: [
           { valor: 0, texto: "Nunca" },
           { valor: 1, texto: "Raramente" },
@@ -250,6 +251,7 @@ export default function PsicologoDashboard() {
       preguntas: [...testForm.preguntas, { 
         id: newId, 
         texto: "", 
+        calificacion_manual: false,
         opciones: [
           { valor: 0, texto: "Nunca" },
           { valor: 1, texto: "Raramente" },
@@ -265,6 +267,13 @@ export default function PsicologoDashboard() {
     setTestForm({
       ...testForm,
       preguntas: testForm.preguntas.filter(q => q.id !== id)
+    });
+  };
+
+  const toggleManualGrading = (id: number) => {
+    setTestForm({
+      ...testForm,
+      preguntas: testForm.preguntas.map(q => q.id === id ? { ...q, calificacion_manual: !q.calificacion_manual } : q)
     });
   };
 
@@ -530,10 +539,10 @@ export default function PsicologoDashboard() {
       fecha_inicio: new Date(testForm.fecha_inicio).toISOString(),
       fecha_fin: new Date(testForm.fecha_fin).toISOString(),
       permitir_retrasada: testForm.permitir_retrasada,
-      fecha_envio: new Date().toISOString(),
     });
 
     if (error) {
+      console.error("Error al asignar prueba:", error);
       toast.error("Error al asignar la prueba");
       return;
     }
@@ -1212,18 +1221,38 @@ export default function PsicologoDashboard() {
                     </button>
                     <div className="space-y-3">
                       <div>
-                        <label className="text-[10px] font-black uppercase text-gray-400">Pregunta {qIdx + 1}</label>
+                        <div className="flex justify-between items-center mb-1">
+                          <label className="text-[10px] font-black uppercase text-gray-400">Pregunta {qIdx + 1}</label>
+                          <div className="flex items-center gap-2">
+                            <label className="text-[10px] font-black uppercase text-[#3BB4C1]">Calificación Manual</label>
+                            <input 
+                              type="checkbox" 
+                              checked={q.calificacion_manual} 
+                              onChange={() => toggleManualGrading(q.id)}
+                              className="w-3 h-3 text-[#3BB4C1] border-gray-300 rounded focus:ring-[#3BB4C1]"
+                            />
+                          </div>
+                        </div>
                         <input type="text" className="input-style bg-white" placeholder="Escribe la pregunta..." value={q.texto} onChange={e => updateQuestion(q.id, e.target.value)} required />
                       </div>
-                      <div className="grid grid-cols-1 gap-2">
-                        <label className="text-[10px] font-black uppercase text-gray-400">Opciones de Respuesta</label>
-                        {q.opciones.map((o, oIdx) => (
-                          <div key={oIdx} className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-gray-400 w-4">{o.valor}</span>
-                            <input type="text" className="input-style bg-white py-1 text-sm" placeholder={`Opción ${oIdx}`} value={o.texto} onChange={e => updateOption(q.id, oIdx, e.target.value)} required />
-                          </div>
-                        ))}
-                      </div>
+                      
+                      {!q.calificacion_manual ? (
+                        <div className="grid grid-cols-1 gap-2 animate-in fade-in duration-300">
+                          <label className="text-[10px] font-black uppercase text-gray-400">Opciones de Respuesta</label>
+                          {q.opciones.map((o, oIdx) => (
+                            <div key={oIdx} className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-gray-400 w-4">{o.valor}</span>
+                              <input type="text" className="input-style bg-white py-1 text-sm" placeholder={`Opción ${oIdx}`} value={o.texto} onChange={e => updateOption(q.id, oIdx, e.target.value)} required />
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="p-3 bg-white/50 rounded-xl border border-dashed border-[#3BB4C1]/30 animate-in zoom-in-95 duration-300">
+                          <p className="text-[10px] text-[#3BB4C1] font-bold italic">
+                            Esta pregunta será de respuesta abierta. El estudiante podrá escribir su respuesta y tú asignarás la calificación posteriormente.
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
