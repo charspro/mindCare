@@ -128,6 +128,16 @@ interface TestAnsiedad {
   created_at: string;
 }
 
+interface TareaHistorial {
+  id: string;
+  tipo: "tarea" | "prueba";
+  titulo: string;
+  fecha: string;
+  estado: string;
+  nota: number | null;
+  resultado?: any;
+}
+
 interface RegistroEmocion {
   id: string;
   emocion: string;
@@ -181,6 +191,7 @@ export default function PsicologoDashboard() {
   const [studentHistory, setStudentHistory] = useState<{
     tests: TestAnsiedad[];
     emociones: RegistroEmocion[];
+    tareas: TareaHistorial[];
   } | null>(null);
   
   const [fichaForm, setFichaForm] = useState({
@@ -523,9 +534,42 @@ export default function PsicologoDashboard() {
       .order("fecha", { ascending: false })
       .limit(30);
 
+    const { data: actividadesData } = await supabase
+      .from("actividades_asignadas")
+      .select("*, actividad:actividad_id(titulo)")
+      .eq("estudiante_id", estudiante.id)
+      .order("created_at", { ascending: false });
+
+    const { data: pruebasData } = await supabase
+      .from("pruebas_asignadas")
+      .select("*")
+      .eq("estudiante_id", estudiante.id)
+      .order("created_at", { ascending: false });
+
+    const tareas: TareaHistorial[] = [
+      ...(actividadesData || []).map((a: any) => ({
+        id: a.id,
+        tipo: "tarea" as const,
+        titulo: a.actividad?.titulo || "Tarea",
+        fecha: a.fecha_entrega,
+        estado: a.estado,
+        nota: a.nota,
+      })),
+      ...(pruebasData || []).map((p: any) => ({
+        id: p.id,
+        tipo: "prueba" as const,
+        titulo: p.titulo,
+        fecha: p.fecha_fin,
+        estado: p.completada ? "completada" : "pendiente",
+        nota: p.resultado?.puntaje || null,
+        resultado: p.resultado,
+      })),
+    ].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
+
     setStudentHistory({
       tests: testsData || [],
       emociones: emocionesData || [],
+      tareas,
     });
     setShowHistoryModal(true);
   };
@@ -619,13 +663,13 @@ export default function PsicologoDashboard() {
                       <p className="text-sm text-gray-500">{act.estudiante?.nombres} {act.estudiante?.apellidos}</p>
                       <p className="text-xs text-gray-400">Vence: {act.fecha_entrega} {act.hora_entrega?.slice(0, 5)}</p>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <StatusBadge status={act.estado} />
-                      {act.nota !== null && <span className="font-bold text-[#3BB4C1]">{act.nota}/10</span>}
-                      {act.estado !== "evaluada" && (
-                        <button onClick={() => { setSelectedActividadAsignada(act); setShowEvaluateModal(true); }} className="px-3 py-1 bg-[#3BB4C1] text-white rounded-lg text-sm hover:bg-[#2A9BA7]">Evaluar</button>
-                      )}
-                    </div>
+                      <div className="flex items-center gap-3">
+                        <StatusBadge status={act.estado} />
+                        {act.nota !== null && <span className="font-bold text-[#3BB4C1]">{act.nota}/20</span>}
+                        {act.estado !== "evaluada" && (
+                          <button onClick={() => { setSelectedActividadAsignada(act); setShowEvaluateModal(true); }} className="px-3 py-1 bg-[#3BB4C1] text-white rounded-lg text-sm hover:bg-[#2A9BA7]">Evaluar</button>
+                        )}
+                      </div>
                   </div>
                 ))}
               </div>
@@ -704,14 +748,64 @@ export default function PsicologoDashboard() {
 
       {/* Modals are simplified for brevity in this response but implement the same logic as previous version */}
       {showFichaModal && (
-        <Modal title="Nueva Ficha Clínica" onClose={() => setShowFichaModal(false)}>
-          <form onSubmit={handleSaveFicha} className="space-y-4">
-            <textarea className="input-style" placeholder="Motivo de consulta" value={fichaForm.motivo_consulta} onChange={e => setFichaForm({...fichaForm, motivo_consulta: e.target.value})} required />
-            <textarea className="input-style" placeholder="Observaciones" value={fichaForm.observaciones_clinicas} onChange={e => setFichaForm({...fichaForm, observaciones_clinicas: e.target.value})} />
-            <textarea className="input-style" placeholder="Diagnóstico" value={fichaForm.diagnostico} onChange={e => setFichaForm({...fichaForm, diagnostico: e.target.value})} />
-            <textarea className="input-style" placeholder="Plan de tratamiento" value={fichaForm.plan_tratamiento} onChange={e => setFichaForm({...fichaForm, plan_tratamiento: e.target.value})} />
-            <input type="number" step="0.1" className="input-style" placeholder="Calificación" value={fichaForm.calificacion} onChange={e => setFichaForm({...fichaForm, calificacion: parseFloat(e.target.value)})} />
-            <button type="submit" className="w-full btn-primary">Guardar en Historial</button>
+        <Modal title="Nueva Ficha Técnica" onClose={() => setShowFichaModal(false)}>
+          <form onSubmit={handleSaveFicha} className="space-y-5">
+            <div className="p-4 bg-gradient-to-r from-[#3BB4C1]/10 to-[#9B8AC4]/10 rounded-2xl border border-slate-100">
+              <p className="text-sm font-bold text-slate-700">Estudiante:</p>
+              <p className="text-lg font-black text-[#3BB4C1]">{selectedEstudiante?.nombres} {selectedEstudiante?.apellidos}</p>
+            </div>
+            
+            <div>
+              <label className="text-xs font-bold text-gray-500 uppercase tracking-wide">Motivo de Consulta</label>
+              <textarea className="input-style mt-1" rows={2} placeholder="Descripción del motivo principal..." value={fichaForm.motivo_consulta} onChange={e => setFichaForm({...fichaForm, motivo_consulta: e.target.value})} required />
+            </div>
+            
+            <div>
+              <label className="text-xs font-bold text-gray-500 uppercase tracking-wide">Observaciones Clínicas</label>
+              <textarea className="input-style mt-1" rows={3} placeholder="Notas y observaciones durante la sesión..." value={fichaForm.observaciones_clinicas} onChange={e => setFichaForm({...fichaForm, observaciones_clinicas: e.target.value})} />
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wide">Diagnóstico</label>
+                <textarea className="input-style mt-1" rows={2} placeholder="Diagnóstico preliminar..." value={fichaForm.diagnostico} onChange={e => setFichaForm({...fichaForm, diagnostico: e.target.value})} />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wide">Plan de Tratamiento</label>
+                <textarea className="input-style mt-1" rows={2} placeholder="Próximos pasos..." value={fichaForm.plan_tratamiento} onChange={e => setFichaForm({...fichaForm, plan_tratamiento: e.target.value})} />
+              </div>
+            </div>
+            
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+              <label className="text-xs font-bold text-gray-500 uppercase tracking-wide flex items-center gap-2">
+                <Star className="w-4 h-4 text-amber-500" /> Calificación General (sobre 20)
+              </label>
+              <div className="flex items-center gap-4 mt-2">
+                <input 
+                  type="range" 
+                  min="0" 
+                  max="20" 
+                  step="0.5"
+                  className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#3BB4C1]" 
+                  value={fichaForm.calificacion} 
+                  onChange={e => setFichaForm({...fichaForm, calificacion: parseFloat(e.target.value)})} 
+                />
+                <div className="w-16 h-12 bg-white rounded-xl border-2 border-[#3BB4C1] flex items-center justify-center">
+                  <span className="text-xl font-black text-[#3BB4C1]">{fichaForm.calificacion}</span>
+                </div>
+              </div>
+              <div className="flex justify-between text-[10px] font-bold text-slate-400 mt-1 px-1">
+                <span>0</span>
+                <span>5</span>
+                <span>10</span>
+                <span>15</span>
+                <span>20</span>
+              </div>
+            </div>
+            
+            <button type="submit" className="w-full btn-primary py-3 text-lg shadow-lg shadow-[#3BB4C1]/20">
+              Guardar Ficha Técnica
+            </button>
           </form>
         </Modal>
       )}
@@ -719,11 +813,13 @@ export default function PsicologoDashboard() {
       {showFichaHistoryModal && (
         <Modal title="Historial Clínico" onClose={() => setShowFichaHistoryModal(false)}>
           <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2">
-            {fichasHistory.map(f => (
+            {fichasHistory.length === 0 ? (
+              <p className="text-center text-gray-400 italic py-8">No hay fichas registradas</p>
+            ) : fichasHistory.map(f => (
               <div key={f.id} className="p-4 bg-gray-50 rounded-xl border border-gray-100">
                 <div className="flex justify-between items-start mb-2">
                   <span className="text-xs font-bold text-[#9B8AC4]">{new Date(f.created_at!).toLocaleDateString()}</span>
-                  <span className="text-xs bg-white px-2 py-0.5 rounded-full border">Nota: {f.calificacion || "N/A"}</span>
+                  <span className="text-sm font-black text-[#3BB4C1] bg-white px-3 py-1 rounded-full border">{f.calificacion || 0}/20</span>
                 </div>
                 <p className="text-sm font-bold text-gray-700">Motivo: {f.motivo_consulta}</p>
                 <p className="text-xs text-gray-500 mt-1 line-clamp-2">{f.observaciones_clinicas}</p>
@@ -823,7 +919,25 @@ export default function PsicologoDashboard() {
       {showEvaluateModal && (
         <Modal title="Evaluar Tarea" onClose={() => setShowEvaluateModal(false)}>
           <form onSubmit={handleEvaluate} className="space-y-4">
-            <input type="number" step="0.1" className="input-style" placeholder="Nota 0-10" value={evaluateForm.nota} onChange={e => setEvaluateForm({...evaluateForm, nota: e.target.value})} required />
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+              <label className="text-xs font-bold text-gray-500 uppercase tracking-wide flex items-center gap-2">
+                <Star className="w-4 h-4 text-amber-500" /> Nota (sobre 20)
+              </label>
+              <div className="flex items-center gap-4 mt-2">
+                <input 
+                  type="range" 
+                  min="0" 
+                  max="20" 
+                  step="0.5"
+                  className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#3BB4C1]" 
+                  value={evaluateForm.nota || 0} 
+                  onChange={e => setEvaluateForm({...evaluateForm, nota: e.target.value})} 
+                />
+                <div className="w-16 h-12 bg-white rounded-xl border-2 border-[#3BB4C1] flex items-center justify-center">
+                  <span className="text-xl font-black text-[#3BB4C1]">{evaluateForm.nota || 0}</span>
+                </div>
+              </div>
+            </div>
             <textarea className="input-style" placeholder="Feedback clínico" value={evaluateForm.observacion_clinica} onChange={e => setEvaluateForm({...evaluateForm, observacion_clinica: e.target.value})} />
             <button type="submit" className="w-full btn-primary">Guardar Evaluación</button>
           </form>
@@ -846,7 +960,7 @@ export default function PsicologoDashboard() {
 
         {showHistoryModal && (
           <Modal title="Evolución del Estudiante" onClose={() => setShowHistoryModal(false)}>
-            <div className="space-y-6">
+            <div className="space-y-6 max-h-[70vh] overflow-y-auto pr-2">
               {studentHistory && studentHistory.tests.length > 0 && (
                 <div className="h-64 w-full bg-slate-50 p-4 rounded-2xl border border-slate-100">
                   <h4 className="text-sm font-bold text-slate-700 mb-4 flex items-center gap-2">
@@ -877,6 +991,36 @@ export default function PsicologoDashboard() {
                   </ResponsiveContainer>
                 </div>
               )}
+
+              <div>
+                <h4 className="font-bold flex items-center gap-2 mb-3 text-slate-700">
+                  <ClipboardList className="w-4 h-4 text-[#9B8AC4]" /> Tareas y Pruebas Asignadas
+                </h4>
+                <div className="space-y-2">
+                  {studentHistory?.tareas.map(t => (
+                    <div key={t.id} className="p-3 bg-white rounded-xl border border-slate-100 flex justify-between items-center shadow-sm">
+                      <div className="flex items-center gap-3">
+                        <span className={`w-8 h-8 flex items-center justify-center rounded-lg text-xs font-black uppercase ${t.tipo === "prueba" ? "bg-blue-100 text-blue-600" : "bg-purple-100 text-purple-600"}`}>
+                          {t.tipo === "prueba" ? <FileText className="w-4 h-4" /> : <ClipboardList className="w-4 h-4" />}
+                        </span>
+                        <div>
+                          <p className="font-bold text-slate-700 text-sm">{t.titulo}</p>
+                          <p className="text-[10px] text-slate-400">{new Date(t.fecha).toLocaleDateString()}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status={t.estado} />
+                        {t.nota !== null && (
+                          <span className="font-black text-[#3BB4C1] text-lg">{t.nota}{t.tipo === "tarea" ? "/20" : ""}</span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  {(!studentHistory?.tareas || studentHistory.tareas.length === 0) && (
+                    <p className="text-center text-gray-400 italic py-4">No hay tareas ni pruebas asignadas</p>
+                  )}
+                </div>
+              </div>
 
               <div>
                 <h4 className="font-bold flex items-center gap-2 mb-2"><TrendingUp className="w-4 h-4" /> Historial de Tests</h4>
