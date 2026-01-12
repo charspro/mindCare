@@ -719,8 +719,8 @@ export default function PsicologoDashboard() {
     (pruebasData || []).filter(p => (p.completada || p.nota !== null))
       .forEach(p => addPoint(p.fecha_fin || p.created_at, 'pruebas', p.nota || p.resultado?.puntaje, p.titulo, p.nota || p.resultado?.puntaje));
 
-    // 4. Fichas Clínicas (Escala 1-10 -> Convertimos a 0-20)
-    (fichasData || []).forEach((f, idx) => addPoint(f.created_at!, 'clinico', (f.calificacion || 0) * 2, `Revisión Clínica #${(fichasData?.length || 0) - idx}`, f.calificacion));
+    // 4. Fichas Clínicas (Escala 0-20)
+    (fichasData || []).forEach((f, idx) => addPoint(f.created_at!, 'clinico', (f.calificacion || 0), `Revisión Clínica #${(fichasData?.length || 0) - idx}`, f.calificacion));
 
     // 5. Citas (Escala 0-20)
     (citasData || []).forEach(c => addPoint(c.fecha, 'citas', c.calificacion, "Sesión Psicológica", c.calificacion));
@@ -973,59 +973,74 @@ export default function PsicologoDashboard() {
 
       {/* Modals are simplified for brevity in this response but implement the same logic as previous version */}
         {showFichaModal && (
-          <Modal title={`Nuevo progreso para : "${selectedEstudiante?.nombres} ${selectedEstudiante?.apellidos}"`} onClose={() => setShowFichaModal(false)}>
+          <Modal title={`Nuevo Progreso Clínico: ${selectedEstudiante?.nombres}`} onClose={() => setShowFichaModal(false)}>
             <form onSubmit={handleSaveFicha} className="space-y-6">
-              <div className="flex items-center gap-4">
-                <label className="text-lg font-bold text-gray-700 w-24">Fecha:</label>
-                <input 
-                  type="date" 
-                  className="input-style flex-1" 
-                  value={fichaForm.fecha} 
-                  onChange={e => setFichaForm({...fichaForm, fecha: e.target.value})} 
-                  required 
-                />
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                <label className="text-xs font-black text-slate-400 uppercase tracking-wider mb-2 block">Fecha de Revisión</label>
+                <div className="relative">
+                  <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#3BB4C1]" />
+                  <input 
+                    type="date" 
+                    className="input-style pl-11 bg-white" 
+                    value={fichaForm.fecha} 
+                    onChange={e => setFichaForm({...fichaForm, fecha: e.target.value})} 
+                    required 
+                  />
+                </div>
               </div>
               
               <div className="space-y-2">
-                <label className="text-lg font-bold text-gray-700">Observacion:</label>
+                <label className="text-xs font-black text-slate-400 uppercase tracking-wider flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-[#9B8AC4]" /> Observaciones Clínicas
+                </label>
                 <textarea 
-                  className="input-style w-full min-h-[120px] resize-none" 
-                  placeholder="Type here" 
+                  className="input-style min-h-[150px] resize-none focus:ring-2 focus:ring-[#9B8AC4]/20" 
+                  placeholder="Escribe aquí las observaciones detalladas del progreso..." 
                   value={fichaForm.observaciones_clinicas} 
                   onChange={e => setFichaForm({...fichaForm, observaciones_clinicas: e.target.value})} 
                   required 
                 />
               </div>
               
-              <div className="flex items-center gap-4">
-                <label className="text-lg font-bold text-gray-700 w-28">Calificación:</label>
-                <select 
-                  className="input-style flex-1" 
-                  value={fichaForm.calificacion} 
-                  onChange={e => setFichaForm({...fichaForm, calificacion: parseInt(e.target.value)})}
-                  required
-                >
-                  <option value="">Select</option>
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
-                    <option key={n} value={n}>{n}</option>
-                  ))}
-                </select>
+              <div className="p-5 bg-gradient-to-br from-[#3BB4C1]/5 to-[#9B8AC4]/5 rounded-3xl border border-[#3BB4C1]/10">
+                <label className="text-xs font-black text-slate-500 uppercase tracking-wider flex items-center justify-between mb-4">
+                  <span className="flex items-center gap-2"><Star className="w-4 h-4 text-amber-500" /> Calificación de la Sesión</span>
+                  <span className="text-[10px] text-slate-400 normal-case font-bold italic">Escala de 0 a 20</span>
+                </label>
+                <div className="flex items-center gap-6">
+                  <input 
+                    type="range" 
+                    min="0" 
+                    max="20" 
+                    step="0.5"
+                    className="flex-1 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#3BB4C1]" 
+                    value={fichaForm.calificacion} 
+                    onChange={e => setFichaForm({...fichaForm, calificacion: parseFloat(e.target.value)})}
+                    required
+                  />
+                  <div className="w-20 h-16 bg-white rounded-2xl border-2 border-[#3BB4C1] flex flex-col items-center justify-center shadow-sm">
+                    <span className="text-2xl font-black text-[#3BB4C1] leading-none">{fichaForm.calificacion}</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase mt-1">/ 20</span>
+                  </div>
+                </div>
+                <p className="text-[10px] text-[#3BB4C1] font-bold mt-4 flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" /> Esta nota impactará en el estado actual del estudiante (EA = EA - Nota * 0.2)
+                </p>
               </div>
-              <p className="text-xs text-blue-500 italic">Del 1 al 10 o como esten las claificaicones ahi</p>
               
-              <div className="flex justify-end gap-4 pt-4">
+              <div className="flex gap-3 pt-2">
                 <button 
                   type="button" 
                   onClick={() => setFichaForm({ ...fichaForm, observaciones_clinicas: "", calificacion: 0, fecha: new Date().toISOString().split("T")[0] })}
-                  className="px-8 py-2 bg-gray-200 text-gray-700 rounded-full font-bold hover:bg-gray-300 transition-colors"
+                  className="flex-1 py-3 bg-slate-100 text-slate-500 rounded-2xl font-black uppercase text-xs hover:bg-slate-200 transition-all tracking-widest"
                 >
                   Limpiar
                 </button>
                 <button 
                   type="submit" 
-                  className="px-8 py-2 bg-gray-200 text-gray-700 rounded-full font-bold hover:bg-gray-300 transition-colors"
+                  className="flex-[2] py-3 bg-gradient-to-r from-[#3BB4C1] to-[#2A9BA7] text-white rounded-2xl font-black uppercase text-xs hover:shadow-lg hover:shadow-[#3BB4C1]/20 transition-all tracking-widest flex items-center justify-center gap-2"
                 >
-                  Crear
+                  <Check className="w-4 h-4" /> Registrar Progreso
                 </button>
               </div>
             </form>
@@ -1033,69 +1048,106 @@ export default function PsicologoDashboard() {
         )}
 
         {showFichaHistoryModal && (
-          <Modal title={`Ficha de "${selectedEstudiante?.nombres} ${selectedEstudiante?.apellidos}"`} onClose={() => setShowFichaHistoryModal(false)}>
+          <Modal title={`Historial Clínico: ${selectedEstudiante?.nombres}`} onClose={() => setShowFichaHistoryModal(false)}>
             <div className="space-y-6 max-h-[80vh] overflow-y-auto pr-4 custom-scrollbar">
-              <div className="space-y-1">
-                <p className="text-sm text-gray-600">Estudiante asignado el: "{selectedEstudiante?.fecha_asignacion ? new Date(selectedEstudiante.fecha_asignacion).toLocaleDateString() : new Date().toLocaleDateString()}"</p>
-                <p className="text-sm text-gray-600">Email: {selectedEstudiante?.email}</p>
+              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex items-center justify-between">
+                <div>
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Estudiante desde</p>
+                  <p className="text-sm font-bold text-slate-700">{selectedEstudiante?.fecha_asignacion ? new Date(selectedEstudiante.fecha_asignacion).toLocaleDateString() : new Date().toLocaleDateString()}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Contacto</p>
+                  <p className="text-sm font-bold text-[#3BB4C1]">{selectedEstudiante?.email}</p>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-8 py-4">
-                <div>
-                  <div className="flex items-baseline gap-2">
-                    <h3 className="text-2xl font-bold">Estado inicial:</h3>
-                    <span className="text-2xl font-bold">{selectedEstudiante?.estado_inicial?.toFixed(2)}</span>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="bg-white p-5 rounded-3xl border-2 border-slate-100 shadow-sm relative overflow-hidden group">
+                  <div className="absolute top-0 left-0 w-1 h-full bg-[#9B8AC4]"></div>
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Estado Inicial</p>
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-3xl font-black text-slate-800">{selectedEstudiante?.estado_inicial?.toFixed(2)}</span>
+                    <span className="text-xs font-bold text-slate-400">pts</span>
                   </div>
-                  <p className="text-xs text-blue-500 mt-1">Lo que obtuvo el estudiante en su test al registrarse</p>
+                  <p className="text-[10px] text-slate-400 mt-2 leading-tight">Nivel de ansiedad detectado en el test de registro.</p>
                 </div>
-                <div>
-                  <div className="flex items-baseline gap-2">
-                    <h3 className="text-2xl font-bold">Estado actual:</h3>
-                    <span className="text-2xl font-bold">{selectedEstudiante?.estado_actual?.toFixed(2)}</span>
+                
+                <div className="bg-white p-5 rounded-3xl border-2 border-[#3BB4C1]/20 shadow-sm relative overflow-hidden group">
+                  <div className="absolute top-0 left-0 w-1 h-full bg-[#3BB4C1]"></div>
+                  <p className="text-[10px] font-black text-[#3BB4C1] uppercase tracking-widest mb-1">Estado Actual</p>
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-3xl font-black text-slate-800">{selectedEstudiante?.estado_actual?.toFixed(2)}</span>
+                    <span className="text-xs font-bold text-[#3BB4C1]">pts</span>
                   </div>
-                  <p className="text-xs text-blue-500 mt-1">El resultado de la Calificacion que pone el psicologo Con cada revision nueva que pone.</p>
-                  <p className="text-[10px] text-blue-500 font-mono mt-1">Formula: estado actual - calificaicon*0.2</p>
+                  <p className="text-[10px] text-slate-400 mt-2 leading-tight">Progreso dinámico basado en las revisiones clínicas.</p>
                 </div>
               </div>
 
               <div>
-                <h3 className="text-2xl font-bold">Progreso</h3>
-                <p className="text-xs text-blue-500">Se ven desde la mas actual hasta la mas antigua</p>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-black text-slate-800 uppercase tracking-tighter flex items-center gap-2">
+                    <History className="w-5 h-5 text-[#9B8AC4]" /> Línea de Tiempo
+                  </h3>
+                  <span className="bg-slate-100 text-slate-500 px-3 py-1 rounded-full text-[10px] font-black uppercase">{fichasHistory.length} Revisiones</span>
+                </div>
                 
-                <div className="mt-4 space-y-6">
+                <div className="space-y-4">
                   {fichasHistory.map((f, idx) => (
-                    <div key={f.id} className="p-6 border-2 border-gray-400 rounded-[2rem] relative">
-                      <h4 className="text-2xl font-bold">Revision N. {fichasHistory.length - idx}</h4>
-                      <p className="text-sm text-gray-600 mt-1">Fecha: {new Date(f.created_at!).toLocaleDateString()}</p>
+                    <div key={f.id} className="group relative pl-8 pb-4 last:pb-0">
+                      {/* Timeline line */}
+                      {idx !== fichasHistory.length - 1 && (
+                        <div className="absolute left-[11px] top-6 w-[2px] h-full bg-slate-100"></div>
+                      )}
+                      {/* Timeline dot */}
+                      <div className="absolute left-0 top-1.5 w-6 h-6 rounded-full bg-white border-4 border-[#9B8AC4] z-10 shadow-sm"></div>
                       
-                      <div className="mt-4">
-                        <p className="font-bold">Observaciones:</p>
-                        <p className="text-sm text-gray-700 mt-2 leading-relaxed">
-                          {f.observaciones_clinicas}
-                        </p>
-                      </div>
+                      <div className="bg-white p-5 rounded-[2rem] border border-slate-100 shadow-sm hover:border-[#9B8AC4]/30 transition-all">
+                        <div className="flex justify-between items-start mb-4">
+                          <div>
+                            <h4 className="font-black text-slate-800 flex items-center gap-2">
+                              Revisión N° {fichasHistory.length - idx}
+                              {idx === 0 && <span className="bg-[#3BB4C1]/10 text-[#3BB4C1] text-[8px] px-2 py-0.5 rounded-full uppercase">Reciente</span>}
+                            </h4>
+                            <p className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1 mt-1">
+                              <Calendar className="w-3 h-3" /> {new Date(f.created_at!).toLocaleDateString()}
+                            </p>
+                          </div>
+                          <div className="text-center">
+                            <div className="w-12 h-10 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-center">
+                              <span className="text-lg font-black text-[#9B8AC4]">{f.calificacion}</span>
+                            </div>
+                            <p className="text-[8px] font-black text-slate-400 uppercase mt-1">Nota / 20</p>
+                          </div>
+                        </div>
 
-                      <div className="absolute top-1/2 -translate-y-1/2 right-8 text-center">
-                        <p className="text-sm font-bold mb-1">Calificación</p>
-                        <div className="w-16 h-12 border-2 border-gray-400 rounded-2xl flex items-center justify-center">
-                          <span className="text-xl font-bold">{f.calificacion}</span>
+                        <div className="bg-slate-50/50 p-4 rounded-2xl border border-dashed border-slate-200">
+                          <p className="text-[10px] font-black text-slate-400 uppercase mb-2">Observaciones Técnicas</p>
+                          <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">
+                            {f.observaciones_clinicas}
+                          </p>
                         </div>
                       </div>
                     </div>
                   ))}
+                  
                   {fichasHistory.length === 0 && (
-                    <p className="text-center text-gray-400 italic py-8">No hay progresos registrados</p>
+                    <div className="text-center py-12 bg-slate-50 rounded-[2rem] border-2 border-dashed border-slate-200">
+                      <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm">
+                        <History className="w-8 h-8 text-slate-300" />
+                      </div>
+                      <p className="text-sm font-bold text-slate-400">No se han registrado revisiones aún.</p>
+                      <p className="text-[10px] text-slate-400 mt-1">Comienza registrando el primer progreso del estudiante.</p>
+                    </div>
                   )}
                 </div>
               </div>
 
-              <div className="flex flex-col items-center gap-2 pt-6 pb-2">
-                <p className="text-xs text-blue-500">El boton es para asignar ficha nueva</p>
+              <div className="pt-4 sticky bottom-0 bg-white pb-2">
                 <button 
                   onClick={() => { setShowFichaHistoryModal(false); setShowFichaModal(true); }}
-                  className="px-10 py-2 bg-gray-200 text-gray-700 rounded-xl font-bold hover:bg-gray-300 transition-colors shadow-sm border border-gray-300"
+                  className="w-full py-4 bg-[#3BB4C1] text-white rounded-[1.5rem] font-black uppercase text-xs tracking-widest hover:bg-[#2A9BA7] transition-all shadow-xl shadow-[#3BB4C1]/20 flex items-center justify-center gap-2"
                 >
-                  Nueva Ficha
+                  <Plus className="w-5 h-5" /> Registrar Nueva Revisión
                 </button>
               </div>
             </div>
