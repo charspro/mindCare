@@ -539,19 +539,21 @@ export default function PsicologoDashboard() {
       actividad_id: assignForm.actividad_id,
       estudiante_id: assignForm.estudiante_id,
       psicologo_id: profile?.id,
-      fecha_inicio: assignForm.fecha_inicio,
+      fecha_inicio: assignForm.fecha_inicio || new Date().toISOString().split("T")[0],
       hora_inicio: assignForm.hora_inicio || null,
       fecha_entrega: assignForm.fecha_entrega,
       hora_entrega: assignForm.hora_entrega || "23:59:00",
       descripcion_personalizada: assignForm.descripcion_personalizada,
       permitir_retrasada: assignForm.permitir_retrasada,
       requiere_archivo: assignForm.requiere_archivo,
-      tipos_archivo: assignForm.tipos_archivo,
+      tipos_archivo: assignForm.tipos_archivo || null,
       permitir_multiples_archivos: assignForm.permitir_multiples_archivos,
+      estado: "pendiente"
     });
 
     if (error) {
-      toast.error("Error al asignar actividad");
+      console.error("Error Supabase:", error);
+      toast.error("Error al asignar actividad: " + error.message);
       return;
     }
 
