@@ -530,24 +530,39 @@ export default function PsicologoDashboard() {
 
   const handleAssignTest = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Validación básica de fechas
+    const inicio = new Date(testForm.fecha_inicio);
+    const fin = new Date(testForm.fecha_fin);
+    
+    if (fin <= inicio) {
+      toast.error("La fecha de entrega debe ser posterior a la fecha de inicio");
+      return;
+    }
+
     const { error } = await supabase.from("pruebas_asignadas").insert({
       psicologo_id: profile?.id,
       estudiante_id: testForm.estudiante_id,
       titulo: testForm.titulo,
       tipo_prueba: testForm.tipo_prueba,
       preguntas: testForm.preguntas,
-      fecha_inicio: new Date(testForm.fecha_inicio).toISOString(),
-      fecha_fin: new Date(testForm.fecha_fin).toISOString(),
+      fecha_inicio: inicio.toISOString(),
+      fecha_fin: fin.toISOString(),
       permitir_retrasada: testForm.permitir_retrasada,
+      completada: false // Aseguramos que empiece como no completada
     });
 
     if (error) {
       console.error("Error al asignar prueba:", error);
-      toast.error("Error al asignar la prueba");
+      if (error.code === "PGRST204") {
+        toast.error("Error de base de datos: Faltan columnas en 'pruebas_asignadas'. Por favor ejecuta el script SQL proporcionado.");
+      } else {
+        toast.error("Error al asignar la prueba: " + (error.message || "Error desconocido"));
+      }
       return;
     }
 
-    toast.success("Prueba evaluativa asignada");
+    toast.success("Prueba evaluativa asignada correctamente");
     setShowTestModal(false);
     fetchData();
   };
