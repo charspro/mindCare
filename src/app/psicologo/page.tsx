@@ -720,7 +720,7 @@ export default function PsicologoDashboard() {
       .forEach(p => addPoint(p.fecha_fin || p.created_at, 'pruebas', p.nota || p.resultado?.puntaje, p.titulo, p.nota || p.resultado?.puntaje));
 
     // 4. Fichas Clínicas (Escala 0-20)
-    (fichasData || []).forEach((f, idx) => addPoint(f.created_at!, 'clinico', (f.calificacion || 0), `Revisión Clínica #${(fichasData?.length || 0) - idx}`, f.calificacion));
+    (fichasData || []).forEach((f, idx) => addPoint(f.created_at!, 'clinico', f.calificacion || 0, `Revisión Clínica #${(fichasData?.length || 0) - idx}`, f.calificacion));
 
     // 5. Citas (Escala 0-20)
     (citasData || []).forEach(c => addPoint(c.fecha, 'citas', c.calificacion, "Sesión Psicológica", c.calificacion));
@@ -799,16 +799,19 @@ export default function PsicologoDashboard() {
 
           <div className="p-6">
             {activeTab === "estudiantes" && (
-              <div className="grid gap-4">
+              <div className="grid gap-4 max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
                 {estudiantes.map((est) => (
-                  <div key={est.id} className="p-4 rounded-xl border border-gray-100 hover:border-[#3BB4C1]/30 transition-all flex items-center justify-between">
+                  <div key={est.id} className="p-4 rounded-2xl border border-slate-100 hover:border-[#3BB4C1]/30 hover:shadow-md transition-all flex items-center justify-between bg-white group">
                     <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 bg-gradient-to-br from-[#3BB4C1] to-[#9B8AC4] rounded-full flex items-center justify-center text-white font-bold">
+                      <div className="w-14 h-14 bg-gradient-to-br from-[#3BB4C1] to-[#9B8AC4] rounded-2xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-[#3BB4C1]/20 group-hover:scale-105 transition-transform">
                         {est.nombres.charAt(0)}{est.apellidos.charAt(0)}
                       </div>
                       <div>
-                        <h3 className="font-bold text-gray-800">{est.nombres} {est.apellidos}</h3>
-                        <p className="text-sm text-gray-500">{est.carrera}</p>
+                        <h3 className="font-black text-slate-800 text-lg">{est.nombres} {est.apellidos}</h3>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] bg-slate-100 px-2 py-0.5 rounded-full text-slate-500 font-bold uppercase">{est.carrera}</span>
+                          <span className="text-[10px] text-slate-400 font-medium">{est.codigo_generado}</span>
+                        </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -820,18 +823,34 @@ export default function PsicologoDashboard() {
                     </div>
                   </div>
                 ))}
+                {estudiantes.length === 0 && (
+                  <div className="text-center py-20 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
+                    <Users className="w-16 h-16 text-slate-200 mx-auto mb-4" />
+                    <p className="text-slate-400 font-bold">No tienes estudiantes asignados aún.</p>
+                  </div>
+                )}
               </div>
             )}
 
             {activeTab === "actividades" && (
-              <div className="grid md:grid-cols-2 gap-4">
+              <div className="grid md:grid-cols-2 gap-4 max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
                 {actividades.map((act) => (
-                  <div key={act.id} className="p-4 rounded-xl border border-gray-100">
-                    <h3 className="font-bold text-gray-800">{act.titulo}</h3>
-                    <p className="text-sm text-gray-500 mt-1">{act.descripcion}</p>
-                    <div className="mt-3 flex items-center gap-2">
-                      <span className="px-2 py-0.5 bg-[#3BB4C1]/10 text-[#3BB4C1] rounded text-xs font-medium">{act.tipo}</span>
-                      <span className="text-xs text-gray-400">{act.duracion_minutos} min</span>
+                  <div key={act.id} className="p-5 rounded-2xl border border-slate-100 bg-white hover:border-[#3BB4C1]/30 transition-all shadow-sm">
+                    <div className="flex justify-between items-start">
+                      <h3 className="font-black text-slate-800 leading-tight">{act.titulo}</h3>
+                      <span className="px-2 py-0.5 bg-[#3BB4C1]/10 text-[#3BB4C1] rounded-lg text-[10px] font-black uppercase whitespace-nowrap">{act.tipo}</span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-2 line-clamp-2 leading-relaxed">{act.descripcion}</p>
+                    <div className="mt-4 flex items-center justify-between border-t border-slate-50 pt-3">
+                      <span className="flex items-center gap-1 text-[10px] text-slate-400 font-bold uppercase">
+                        <Clock className="w-3 h-3" /> {act.duracion_minutos} min
+                      </span>
+                      <button 
+                        onClick={() => { setAssignForm({ ...assignForm, actividad_id: act.id }); setShowAssignModal(true); }}
+                        className="text-[10px] font-black text-[#3BB4C1] uppercase hover:underline"
+                      >
+                        Asignar ahora
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -928,43 +947,57 @@ export default function PsicologoDashboard() {
 
 
             {activeTab === "citas" && (
-              <div className="space-y-4">
+              <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
                 {citas.map((cita) => (
-                  <div key={cita.id} className="p-4 rounded-xl border border-gray-100 flex items-center justify-between">
+                  <div key={cita.id} className="p-4 rounded-2xl border border-slate-100 flex items-center justify-between bg-white hover:border-[#3BB4C1]/30 transition-all shadow-sm group">
                     <div className="flex items-center gap-4">
-                      <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center text-gray-400"><User className="w-5 h-5" /></div>
+                      <div className="w-12 h-12 bg-slate-50 rounded-xl flex items-center justify-center text-slate-400 group-hover:bg-[#3BB4C1]/10 group-hover:text-[#3BB4C1] transition-colors">
+                        <Calendar className="w-6 h-6" />
+                      </div>
                       <div>
-                        <h3 className="font-bold text-gray-800">{cita.estudiante?.nombres} {cita.estudiante?.apellidos}</h3>
-                        <p className="text-sm text-gray-500">{new Date(cita.fecha).toLocaleDateString()} {cita.hora.slice(0, 5)}</p>
+                        <h3 className="font-black text-slate-800">{cita.estudiante?.nombres} {cita.estudiante?.apellidos}</h3>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <p className="text-xs font-bold text-slate-500 uppercase flex items-center gap-1">
+                            <Clock className="w-3 h-3" /> {new Date(cita.fecha).toLocaleDateString()} · {cita.hora.slice(0, 5)}
+                          </p>
+                        </div>
                       </div>
                     </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-4">
                         {cita.estado === "completada" && cita.calificacion !== undefined && (
                           <div className="text-right border-r pr-4 border-slate-100">
-                            <p className="text-[10px] font-black text-slate-400 uppercase">Calificación</p>
-                            <p className="font-black text-[#F59E0B] leading-none">{cita.calificacion}/20</p>
+                            <p className="text-[10px] font-black text-slate-400 uppercase leading-none mb-1">Nota Sesión</p>
+                            <p className="font-black text-[#F59E0B] text-xl leading-none">{cita.calificacion}<span className="text-[10px] text-slate-300 ml-0.5">/20</span></p>
                           </div>
                         )}
-                        <StatusBadge status={cita.estado} />
-                      <button 
-                        onClick={() => {
-                          setSelectedCita(cita);
-                          setCitaActionForm({
-                            ...citaActionForm,
-                            estado: cita.estado === "pendiente" ? "aceptada" : cita.estado,
-                            fecha: cita.fecha,
-                            hora: cita.hora,
-                            zoom_url: cita.zoom_url || ""
-                          });
-                          setShowCitaActionModal(true);
-                        }} 
-                        className="px-3 py-1 bg-[#3BB4C1] text-white rounded-lg text-sm"
-                      >
-                        Gestionar
-                      </button>
+                        <div className="flex flex-col items-end gap-1">
+                          <StatusBadge status={cita.estado} />
+                          <button 
+                            onClick={() => {
+                              setSelectedCita(cita);
+                              setCitaActionForm({
+                                ...citaActionForm,
+                                estado: cita.estado === "pendiente" ? "aceptada" : cita.estado,
+                                fecha: cita.fecha,
+                                hora: cita.hora,
+                                zoom_url: cita.zoom_url || ""
+                              });
+                              setShowCitaActionModal(true);
+                            }} 
+                            className="px-4 py-1.5 bg-[#3BB4C1] text-white rounded-xl text-[10px] font-black uppercase hover:bg-[#2A9BA7] transition-all shadow-md shadow-[#3BB4C1]/10 mt-1"
+                          >
+                            Gestionar
+                          </button>
+                        </div>
                     </div>
                   </div>
                 ))}
+                {citas.length === 0 && (
+                  <div className="text-center py-20 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
+                    <Calendar className="w-16 h-16 text-slate-200 mx-auto mb-4" />
+                    <p className="text-slate-400 font-bold">No hay citas registradas.</p>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -973,41 +1006,37 @@ export default function PsicologoDashboard() {
 
       {/* Modals are simplified for brevity in this response but implement the same logic as previous version */}
         {showFichaModal && (
-          <Modal title={`Nuevo Progreso Clínico: ${selectedEstudiante?.nombres}`} onClose={() => setShowFichaModal(false)}>
-            <form onSubmit={handleSaveFicha} className="space-y-6">
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                <label className="text-xs font-black text-slate-400 uppercase tracking-wider mb-2 block">Fecha de Revisión</label>
-                <div className="relative">
-                  <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#3BB4C1]" />
+          <Modal title={`Nuevo progreso para : "${selectedEstudiante?.nombres} ${selectedEstudiante?.apellidos}"`} onClose={() => setShowFichaModal(false)}>
+            <form onSubmit={handleSaveFicha} className="space-y-6 max-h-[75vh] overflow-y-auto pr-2 custom-scrollbar">
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-4">
+                <div className="flex items-center gap-4">
+                  <label className="text-sm font-black text-slate-500 uppercase w-24">Fecha:</label>
                   <input 
                     type="date" 
-                    className="input-style pl-11 bg-white" 
+                    className="input-style flex-1 bg-white" 
                     value={fichaForm.fecha} 
                     onChange={e => setFichaForm({...fichaForm, fecha: e.target.value})} 
                     required 
                   />
                 </div>
+                
+                <div className="space-y-2">
+                  <label className="text-sm font-black text-slate-500 uppercase">Observación / Nota de Sesión:</label>
+                  <textarea 
+                    className="input-style w-full min-h-[150px] resize-none bg-white" 
+                    placeholder="Escribe aquí las observaciones clínicas o notas de la sesión..." 
+                    value={fichaForm.observaciones_clinicas} 
+                    onChange={e => setFichaForm({...fichaForm, observaciones_clinicas: e.target.value})} 
+                    required 
+                  />
+                </div>
               </div>
               
-              <div className="space-y-2">
-                <label className="text-xs font-black text-slate-400 uppercase tracking-wider flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-[#9B8AC4]" /> Observaciones Clínicas
+              <div className="p-4 bg-gradient-to-br from-[#3BB4C1]/5 to-[#9B8AC4]/5 rounded-2xl border border-[#3BB4C1]/20">
+                <label className="text-xs font-black text-[#3BB4C1] uppercase tracking-wide flex items-center gap-2">
+                  <Star className="w-4 h-4 text-[#F59E0B]" /> Calificación del Progreso (0-20)
                 </label>
-                <textarea 
-                  className="input-style min-h-[150px] resize-none focus:ring-2 focus:ring-[#9B8AC4]/20" 
-                  placeholder="Escribe aquí las observaciones detalladas del progreso..." 
-                  value={fichaForm.observaciones_clinicas} 
-                  onChange={e => setFichaForm({...fichaForm, observaciones_clinicas: e.target.value})} 
-                  required 
-                />
-              </div>
-              
-              <div className="p-5 bg-gradient-to-br from-[#3BB4C1]/5 to-[#9B8AC4]/5 rounded-3xl border border-[#3BB4C1]/10">
-                <label className="text-xs font-black text-slate-500 uppercase tracking-wider flex items-center justify-between mb-4">
-                  <span className="flex items-center gap-2"><Star className="w-4 h-4 text-amber-500" /> Calificación de la Sesión</span>
-                  <span className="text-[10px] text-slate-400 normal-case font-bold italic">Escala de 0 a 20</span>
-                </label>
-                <div className="flex items-center gap-6">
+                <div className="flex items-center gap-4 mt-3">
                   <input 
                     type="range" 
                     min="0" 
@@ -1018,29 +1047,26 @@ export default function PsicologoDashboard() {
                     onChange={e => setFichaForm({...fichaForm, calificacion: parseFloat(e.target.value)})}
                     required
                   />
-                  <div className="w-20 h-16 bg-white rounded-2xl border-2 border-[#3BB4C1] flex flex-col items-center justify-center shadow-sm">
-                    <span className="text-2xl font-black text-[#3BB4C1] leading-none">{fichaForm.calificacion}</span>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase mt-1">/ 20</span>
+                  <div className="w-16 h-12 bg-white rounded-xl border-2 border-[#3BB4C1] flex items-center justify-center shadow-sm">
+                    <span className="text-xl font-black text-[#3BB4C1]">{fichaForm.calificacion}</span>
                   </div>
                 </div>
-                <p className="text-[10px] text-[#3BB4C1] font-bold mt-4 flex items-center gap-1">
-                  <AlertCircle className="w-3 h-3" /> Esta nota impactará en el estado actual del estudiante (EA = EA - Nota * 0.2)
-                </p>
+                <p className="text-[10px] text-[#3BB4C1] font-bold mt-2 italic text-center">Escala de 0 a 20 puntos</p>
               </div>
               
-              <div className="flex gap-3 pt-2">
+              <div className="flex justify-end gap-3 pt-4">
                 <button 
                   type="button" 
                   onClick={() => setFichaForm({ ...fichaForm, observaciones_clinicas: "", calificacion: 0, fecha: new Date().toISOString().split("T")[0] })}
-                  className="flex-1 py-3 bg-slate-100 text-slate-500 rounded-2xl font-black uppercase text-xs hover:bg-slate-200 transition-all tracking-widest"
+                  className="px-6 py-2.5 bg-slate-100 text-slate-600 rounded-xl font-bold hover:bg-slate-200 transition-all text-sm uppercase tracking-wider"
                 >
                   Limpiar
                 </button>
                 <button 
                   type="submit" 
-                  className="flex-[2] py-3 bg-gradient-to-r from-[#3BB4C1] to-[#2A9BA7] text-white rounded-2xl font-black uppercase text-xs hover:shadow-lg hover:shadow-[#3BB4C1]/20 transition-all tracking-widest flex items-center justify-center gap-2"
+                  className="px-8 py-2.5 bg-[#3BB4C1] text-white rounded-xl font-black hover:bg-[#2A9BA7] transition-all shadow-lg shadow-[#3BB4C1]/20 text-sm uppercase tracking-wider"
                 >
-                  <Check className="w-4 h-4" /> Registrar Progreso
+                  Guardar Progreso
                 </button>
               </div>
             </form>
@@ -1048,106 +1074,91 @@ export default function PsicologoDashboard() {
         )}
 
         {showFichaHistoryModal && (
-          <Modal title={`Historial Clínico: ${selectedEstudiante?.nombres}`} onClose={() => setShowFichaHistoryModal(false)}>
+          <Modal title={`Ficha Clínica: ${selectedEstudiante?.nombres} ${selectedEstudiante?.apellidos}`} onClose={() => setShowFichaHistoryModal(false)}>
             <div className="space-y-6 max-h-[80vh] overflow-y-auto pr-4 custom-scrollbar">
-              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex items-center justify-between">
-                <div>
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Estudiante desde</p>
-                  <p className="text-sm font-bold text-slate-700">{selectedEstudiante?.fecha_asignacion ? new Date(selectedEstudiante.fecha_asignacion).toLocaleDateString() : new Date().toLocaleDateString()}</p>
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 flex justify-between items-center">
+                <div className="space-y-1">
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Información General</p>
+                  <p className="text-sm font-bold text-slate-700">Asignado: {selectedEstudiante?.fecha_asignacion ? new Date(selectedEstudiante.fecha_asignacion).toLocaleDateString() : "Recientemente"}</p>
+                  <p className="text-xs text-[#3BB4C1] font-medium">{selectedEstudiante?.email}</p>
                 </div>
-                <div className="text-right">
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Contacto</p>
-                  <p className="text-sm font-bold text-[#3BB4C1]">{selectedEstudiante?.email}</p>
+                <div className="w-10 h-10 bg-[#3BB4C1]/10 rounded-xl flex items-center justify-center">
+                  <User className="w-6 h-6 text-[#3BB4C1]" />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
-                <div className="bg-white p-5 rounded-3xl border-2 border-slate-100 shadow-sm relative overflow-hidden group">
-                  <div className="absolute top-0 left-0 w-1 h-full bg-[#9B8AC4]"></div>
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Estado Inicial</p>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-3xl font-black text-slate-800">{selectedEstudiante?.estado_inicial?.toFixed(2)}</span>
-                    <span className="text-xs font-bold text-slate-400">pts</span>
+                <div className="p-4 bg-gradient-to-br from-slate-50 to-slate-100 rounded-2xl border border-slate-200 relative overflow-hidden group">
+                  <div className="absolute top-0 right-0 p-2 opacity-10 group-hover:scale-110 transition-transform">
+                    <TrendingUp className="w-12 h-12 text-slate-900" />
                   </div>
-                  <p className="text-[10px] text-slate-400 mt-2 leading-tight">Nivel de ansiedad detectado en el test de registro.</p>
+                  <p className="text-[10px] font-black text-slate-500 uppercase mb-1">Estado Inicial</p>
+                  <p className="text-3xl font-black text-slate-800">{selectedEstudiante?.estado_inicial?.toFixed(2)}</p>
+                  <p className="text-[9px] text-slate-400 font-bold mt-2 leading-tight">Puntaje base del test de ansiedad inicial.</p>
                 </div>
                 
-                <div className="bg-white p-5 rounded-3xl border-2 border-[#3BB4C1]/20 shadow-sm relative overflow-hidden group">
-                  <div className="absolute top-0 left-0 w-1 h-full bg-[#3BB4C1]"></div>
-                  <p className="text-[10px] font-black text-[#3BB4C1] uppercase tracking-widest mb-1">Estado Actual</p>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-3xl font-black text-slate-800">{selectedEstudiante?.estado_actual?.toFixed(2)}</span>
-                    <span className="text-xs font-bold text-[#3BB4C1]">pts</span>
+                <div className="p-4 bg-gradient-to-br from-[#3BB4C1]/10 to-[#3BB4C1]/5 rounded-2xl border border-[#3BB4C1]/30 relative overflow-hidden group">
+                  <div className="absolute top-0 right-0 p-2 opacity-10 group-hover:scale-110 transition-transform">
+                    <Brain className="w-12 h-12 text-[#3BB4C1]" />
                   </div>
-                  <p className="text-[10px] text-slate-400 mt-2 leading-tight">Progreso dinámico basado en las revisiones clínicas.</p>
+                  <p className="text-[10px] font-black text-[#3BB4C1] uppercase mb-1">Estado Actual</p>
+                  <p className="text-3xl font-black text-[#3BB4C1]">{selectedEstudiante?.estado_actual?.toFixed(2)}</p>
+                  <p className="text-[9px] text-[#3BB4C1] font-bold mt-2 leading-tight">EA = EA(prev) - (Calificación * 0.2)</p>
                 </div>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-lg font-black text-slate-800 uppercase tracking-tighter flex items-center gap-2">
-                    <History className="w-5 h-5 text-[#9B8AC4]" /> Línea de Tiempo
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
+                    <History className="w-4 h-4 text-[#9B8AC4]" /> Línea de Tiempo
                   </h3>
-                  <span className="bg-slate-100 text-slate-500 px-3 py-1 rounded-full text-[10px] font-black uppercase">{fichasHistory.length} Revisiones</span>
+                  <span className="px-3 py-1 bg-slate-100 rounded-full text-[10px] font-bold text-slate-500">
+                    {fichasHistory.length} registros
+                  </span>
                 </div>
                 
                 <div className="space-y-4">
                   {fichasHistory.map((f, idx) => (
-                    <div key={f.id} className="group relative pl-8 pb-4 last:pb-0">
-                      {/* Timeline line */}
-                      {idx !== fichasHistory.length - 1 && (
-                        <div className="absolute left-[11px] top-6 w-[2px] h-full bg-slate-100"></div>
-                      )}
-                      {/* Timeline dot */}
-                      <div className="absolute left-0 top-1.5 w-6 h-6 rounded-full bg-white border-4 border-[#9B8AC4] z-10 shadow-sm"></div>
-                      
-                      <div className="bg-white p-5 rounded-[2rem] border border-slate-100 shadow-sm hover:border-[#9B8AC4]/30 transition-all">
-                        <div className="flex justify-between items-start mb-4">
-                          <div>
-                            <h4 className="font-black text-slate-800 flex items-center gap-2">
-                              Revisión N° {fichasHistory.length - idx}
-                              {idx === 0 && <span className="bg-[#3BB4C1]/10 text-[#3BB4C1] text-[8px] px-2 py-0.5 rounded-full uppercase">Reciente</span>}
-                            </h4>
-                            <p className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1 mt-1">
-                              <Calendar className="w-3 h-3" /> {new Date(f.created_at!).toLocaleDateString()}
-                            </p>
-                          </div>
-                          <div className="text-center">
-                            <div className="w-12 h-10 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-center">
-                              <span className="text-lg font-black text-[#9B8AC4]">{f.calificacion}</span>
-                            </div>
-                            <p className="text-[8px] font-black text-slate-400 uppercase mt-1">Nota / 20</p>
-                          </div>
-                        </div>
-
-                        <div className="bg-slate-50/50 p-4 rounded-2xl border border-dashed border-slate-200">
-                          <p className="text-[10px] font-black text-slate-400 uppercase mb-2">Observaciones Técnicas</p>
-                          <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">
-                            {f.observaciones_clinicas}
+                    <div key={f.id} className="p-5 border border-slate-200 rounded-2xl relative bg-white hover:border-[#3BB4C1]/50 transition-all shadow-sm group">
+                      <div className="flex justify-between items-start mb-4">
+                        <div>
+                          <h4 className="font-black text-slate-800 text-lg">Revisión #{fichasHistory.length - idx}</h4>
+                          <p className="text-xs font-bold text-slate-400 flex items-center gap-1 mt-0.5 uppercase">
+                            <Calendar className="w-3 h-3" /> {new Date(f.created_at!).toLocaleDateString()}
                           </p>
                         </div>
+                        <div className="text-center bg-slate-50 p-2 rounded-xl border border-slate-100 group-hover:bg-[#3BB4C1]/5 group-hover:border-[#3BB4C1]/20 transition-all">
+                          <p className="text-[9px] font-black text-slate-400 uppercase leading-none mb-1">Nota</p>
+                          <p className="text-xl font-black text-[#3BB4C1] leading-none">{f.calificacion}<span className="text-[10px] text-slate-300 ml-0.5">/20</span></p>
+                        </div>
+                      </div>
+                      
+                      <div className="pt-3 border-t border-slate-50">
+                        <p className="text-[10px] font-black text-slate-400 uppercase mb-2 flex items-center gap-1">
+                          <FileText className="w-3 h-3" /> Observaciones Clínicas
+                        </p>
+                        <p className="text-sm text-slate-600 leading-relaxed italic">
+                          "{f.observaciones_clinicas}"
+                        </p>
                       </div>
                     </div>
                   ))}
-                  
                   {fichasHistory.length === 0 && (
-                    <div className="text-center py-12 bg-slate-50 rounded-[2rem] border-2 border-dashed border-slate-200">
-                      <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm">
-                        <History className="w-8 h-8 text-slate-300" />
-                      </div>
-                      <p className="text-sm font-bold text-slate-400">No se han registrado revisiones aún.</p>
-                      <p className="text-[10px] text-slate-400 mt-1">Comienza registrando el primer progreso del estudiante.</p>
+                    <div className="text-center py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
+                      <History className="w-12 h-12 text-slate-200 mx-auto mb-3" />
+                      <p className="text-sm font-bold text-slate-400">No hay registros de evolución aún.</p>
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="pt-4 sticky bottom-0 bg-white pb-2">
+              <div className="flex flex-col items-center gap-3 pt-6 pb-2">
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">¿Deseas registrar una nueva sesión?</p>
                 <button 
                   onClick={() => { setShowFichaHistoryModal(false); setShowFichaModal(true); }}
-                  className="w-full py-4 bg-[#3BB4C1] text-white rounded-[1.5rem] font-black uppercase text-xs tracking-widest hover:bg-[#2A9BA7] transition-all shadow-xl shadow-[#3BB4C1]/20 flex items-center justify-center gap-2"
+                  className="px-10 py-3 bg-gradient-to-r from-[#3BB4C1] to-[#2A9BA7] text-white rounded-xl font-black hover:scale-105 transition-all shadow-xl shadow-[#3BB4C1]/20 text-sm uppercase tracking-wider"
                 >
-                  <Plus className="w-5 h-5" /> Registrar Nueva Revisión
+                  Nuevo Registro Clínico
                 </button>
               </div>
             </div>
