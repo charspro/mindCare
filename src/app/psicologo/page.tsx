@@ -88,23 +88,24 @@ interface Actividad {
   duracion_minutos: number;
 }
 
-interface ActividadAsignada {
-  id: string;
-  fecha_inicio: string;
-  fecha_entrega: string;
-  hora_entrega: string;
-  estado: string;
-  nota: number | null;
-  nota_incumplimiento: string | null;
-  observacion_clinica: string | null;
-  estudiante: {
-    nombres: string;
-    apellidos: string;
-  };
-  actividad: {
-    titulo: string;
-  };
-}
+  interface ActividadAsignada {
+    id: string;
+    fecha_inicio: string;
+    fecha_entrega: string;
+    hora_entrega: string;
+    estado: string;
+    permitir_retrasada: boolean;
+    nota: number | null;
+    nota_incumplimiento: string | null;
+    observacion_clinica: string | null;
+    estudiante: {
+      nombres: string;
+      apellidos: string;
+    };
+    actividad: {
+      titulo: string;
+    };
+  }
 
   interface PruebaAsignada {
     id: string;
@@ -293,6 +294,7 @@ export default function PsicologoDashboard() {
     fecha_entrega: "",
     hora_entrega: "23:59",
     descripcion_personalizada: "",
+    permitir_retrasada: false,
   });
 
   const [evaluateForm, setEvaluateForm] = useState({
@@ -536,6 +538,7 @@ export default function PsicologoDashboard() {
       fecha_entrega: assignForm.fecha_entrega,
       hora_entrega: assignForm.hora_entrega || "23:59:00",
       descripcion_personalizada: assignForm.descripcion_personalizada,
+      permitir_retrasada: assignForm.permitir_retrasada,
     });
 
     if (error) {
@@ -744,6 +747,7 @@ export default function PsicologoDashboard() {
                       <p className="text-sm text-gray-500">{act.estudiante?.nombres} {act.estudiante?.apellidos}</p>
                       <div className="flex items-center gap-2 mt-1">
                         <p className="text-xs text-gray-400">Vence: {new Date(act.fecha_entrega).toLocaleDateString()} {act.hora_entrega?.slice(0, 5)}</p>
+                        {!act.permitir_retrasada && <span className="text-[10px] text-red-500 font-bold uppercase flex items-center gap-1"><AlertCircle className="w-3 h-3" /> Sin prórroga</span>}
                       </div>
                     </div>
                     <div className="flex items-center gap-4">
@@ -1085,27 +1089,38 @@ export default function PsicologoDashboard() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Fecha de Entrega</label>
-                    <input 
-                      type="date" 
-                      className="input-style mt-1" 
-                      value={assignForm.fecha_entrega} 
-                      onChange={e => setAssignForm({...assignForm, fecha_entrega: e.target.value})} 
-                      required 
-                    />
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Fecha de Entrega</label>
+                      <input 
+                        type="date" 
+                        className="input-style mt-1" 
+                        value={assignForm.fecha_entrega} 
+                        onChange={e => setAssignForm({...assignForm, fecha_entrega: e.target.value})} 
+                        required 
+                      />
+                    </div>
+                    <div className="flex flex-col">
+                      <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Hora de Entrega</label>
+                      <input 
+                        type="time" 
+                        className="input-style mt-1" 
+                        value={assignForm.hora_entrega} 
+                        onChange={e => setAssignForm({...assignForm, hora_entrega: e.target.value})} 
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Hora de Entrega</label>
+
+                  <div className="flex items-center gap-2 py-2">
                     <input 
-                      type="time" 
-                      className="input-style mt-1" 
-                      value={assignForm.hora_entrega} 
-                      onChange={e => setAssignForm({...assignForm, hora_entrega: e.target.value})} 
+                      type="checkbox" 
+                      id="permitir_retrasada_act" 
+                      checked={assignForm.permitir_retrasada} 
+                      onChange={e => setAssignForm({...assignForm, permitir_retrasada: e.target.checked})} 
+                      className="w-4 h-4 text-[#3BB4C1] border-gray-300 rounded focus:ring-[#3BB4C1]" 
                     />
+                    <label htmlFor="permitir_retrasada_act" className="text-sm font-medium text-gray-700">Permitir retraso (Entrega tardía)</label>
                   </div>
-                </div>
 
                 <div>
                   <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Instrucciones Personalizadas (Opcional)</label>

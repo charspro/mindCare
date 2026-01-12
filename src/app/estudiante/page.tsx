@@ -58,6 +58,7 @@ interface Actividad {
   hora_entrega: string;
   estado: string;
   descripcion_personalizada: string;
+  permitir_retrasada: boolean;
   actividad: {
     titulo: string;
     descripcion: string;
@@ -152,7 +153,7 @@ export default function EstudianteDashboard() {
       const processedActividades = actividadesData.map((act: Actividad) => {
         const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
         if (act.estado === "pendiente" && now > deadline) {
-          return { ...act, estado: "vencida" };
+          return { ...act, estado: act.permitir_retrasada ? "pendiente" : "vencida" };
         }
         return act;
       });
@@ -337,7 +338,12 @@ export default function EstudianteDashboard() {
                 {actividades.map((act) => (
                   <div key={act.id} onClick={() => act.estado === "pendiente" && setActiveActivity(act)} className={`group p-6 rounded-2xl border-2 transition-all flex items-center justify-between gap-4 ${act.estado === "vencida" ? "border-red-100 bg-red-50/50 cursor-not-allowed" : act.estado === "completada" ? "opacity-60 bg-slate-50 border-transparent" : "border-slate-50 hover:border-teal-100 cursor-pointer"}`}>
                     <div className="flex-1">
-                      <h3 className={`text-lg font-bold ${act.estado === "vencida" ? "text-red-700" : "text-slate-800"}`}>{act.actividad?.titulo}</h3>
+                      <div className="flex items-center gap-2">
+                        <h3 className={`text-lg font-bold ${act.estado === "vencida" ? "text-red-700" : "text-slate-800"}`}>{act.actividad?.titulo}</h3>
+                        {act.estado === "pendiente" && new Date() > new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`) && (
+                          <span className="px-2 py-0.5 bg-red-100 text-red-600 rounded text-[10px] font-black uppercase">Atrasada</span>
+                        )}
+                      </div>
                       <p className="text-sm text-slate-500">{act.actividad?.descripcion}</p>
                       <div className="flex items-center gap-2 mt-4 text-xs font-bold uppercase tracking-wider text-slate-400">
                         <Calendar className="w-3.5 h-3.5" />
