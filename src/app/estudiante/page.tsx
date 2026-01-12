@@ -364,7 +364,10 @@ export default function EstudianteDashboard() {
                     const end = new Date(p.fecha_fin);
                     const active = now >= start && now <= end;
                     const overdue = now > end;
+                    const canStart = active || (overdue && p.permitir_retrasada);
                     
+                    if (overdue && !p.permitir_retrasada) return null;
+
                     return (
                       <div key={p.id} className={`p-4 rounded-2xl border-2 ${active ? "border-blue-100 bg-blue-50/30 cursor-pointer hover:border-blue-300" : overdue ? "border-red-100 bg-red-50/30" : "border-gray-100 bg-gray-50 opacity-60"}`}>
                         <div className="flex justify-between items-center">
@@ -373,8 +376,8 @@ export default function EstudianteDashboard() {
                             <p className="text-xs text-gray-500">Disponible hasta: {end.toLocaleString()}</p>
                           </div>
                           <div className="flex items-center gap-3">
-                            {overdue && <span className="px-3 py-1 bg-red-100 text-red-600 rounded-lg text-[10px] font-black uppercase">Atrasada</span>}
-                            {(active || overdue) && (
+                            {overdue && p.permitir_retrasada && <span className="px-3 py-1 bg-red-100 text-red-600 rounded-lg text-[10px] font-black uppercase">Atrasada</span>}
+                            {canStart && (
                               <button 
                                 onClick={() => router.push(`/estudiante/pruebas/${p.id}`)}
                                 className={`px-4 py-2 ${active ? "bg-blue-500 hover:bg-blue-600" : "bg-slate-500 hover:bg-slate-600"} text-white rounded-xl text-sm font-bold transition-colors`}

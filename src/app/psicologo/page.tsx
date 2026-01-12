@@ -103,17 +103,22 @@ interface ActividadAsignada {
   };
 }
 
-interface PruebaAsignada {
-  id: string;
-  titulo: string;
-  fecha_inicio: string;
-  fecha_fin: string;
-  completada: boolean;
-  estudiante: {
-    nombres: string;
-    apellidos: string;
-  };
-}
+  interface PruebaAsignada {
+    id: string;
+    titulo: string;
+    tipo_prueba: string;
+    fecha_inicio: string;
+    fecha_fin: string;
+    completada: boolean;
+    permitir_retrasada: boolean;
+    resultado: any;
+    nota: number | null;
+    estudiante: {
+      nombres: string;
+      apellidos: string;
+    };
+  }
+
 
 interface TestAnsiedad {
   id: string;
@@ -189,9 +194,66 @@ export default function PsicologoDashboard() {
   const [testForm, setTestForm] = useState({
     estudiante_id: "",
     titulo: "Test de Seguimiento",
+    tipo_prueba: "Ansiedad",
     fecha_inicio: "",
     fecha_fin: "",
+    permitir_retrasada: true,
+    preguntas: [
+      { 
+        id: 1, 
+        texto: "¿Con qué frecuencia te sientes nervioso o ansioso?", 
+        opciones: [
+          { valor: 0, texto: "Nunca" },
+          { valor: 1, texto: "Raramente" },
+          { valor: 2, texto: "A veces" },
+          { valor: 3, texto: "Frecuentemente" },
+          { valor: 4, texto: "Siempre" },
+        ] 
+      },
+    ]
   });
+
+  const addQuestion = () => {
+    const newId = testForm.preguntas.length > 0 ? Math.max(...testForm.preguntas.map(q => q.id)) + 1 : 1;
+    setTestForm({
+      ...testForm,
+      preguntas: [...testForm.preguntas, { 
+        id: newId, 
+        texto: "", 
+        opciones: [
+          { valor: 0, texto: "Nunca" },
+          { valor: 1, texto: "Raramente" },
+          { valor: 2, texto: "A veces" },
+          { valor: 3, texto: "Frecuentemente" },
+          { valor: 4, texto: "Siempre" },
+        ] 
+      }]
+    });
+  };
+
+  const removeQuestion = (id: number) => {
+    setTestForm({
+      ...testForm,
+      preguntas: testForm.preguntas.filter(q => q.id !== id)
+    });
+  };
+
+  const updateQuestion = (id: number, texto: string) => {
+    setTestForm({
+      ...testForm,
+      preguntas: testForm.preguntas.map(q => q.id === id ? { ...q, texto } : q)
+    });
+  };
+
+  const updateOption = (qId: number, oIndex: number, texto: string) => {
+    setTestForm({
+      ...testForm,
+      preguntas: testForm.preguntas.map(q => q.id === qId ? {
+        ...q,
+        opciones: q.opciones.map((o, idx) => idx === oIndex ? { ...o, texto } : o)
+      } : q)
+    });
+  };
 
   const [citaActionForm, setCitaActionForm] = useState({
     estado: "aceptada",
@@ -381,9 +443,12 @@ export default function PsicologoDashboard() {
       psicologo_id: profile?.id,
       estudiante_id: testForm.estudiante_id,
       titulo: testForm.titulo,
-      preguntas: preguntasIniciales,
+      tipo_prueba: testForm.tipo_prueba,
+      preguntas: testForm.preguntas,
       fecha_inicio: new Date(testForm.fecha_inicio).toISOString(),
       fecha_fin: new Date(testForm.fecha_fin).toISOString(),
+      permitir_retrasada: testForm.permitir_retrasada,
+      fecha_envio: new Date().toISOString(),
     });
 
     if (error) {
@@ -566,20 +631,38 @@ export default function PsicologoDashboard() {
               </div>
             )}
 
-            {activeTab === "pruebas" && (
-              <div className="space-y-4">
-                {pruebasAsignadas.map((p) => (
-                  <div key={p.id} className="p-4 rounded-xl border border-gray-100 flex items-center justify-between">
-                    <div>
-                      <h3 className="font-bold text-gray-800">{p.titulo}</h3>
-                      <p className="text-sm text-gray-500">{p.estudiante?.nombres} {p.estudiante?.apellidos}</p>
-                      <p className="text-xs text-gray-400">Rango: {new Date(p.fecha_inicio).toLocaleDateString()} - {new Date(p.fecha_fin).toLocaleDateString()}</p>
+              {activeTab === "pruebas" && (
+                <div className="space-y-4">
+                  {pruebasAsignadas.map((p) => (
+                    <div key={p.id} className="p-4 rounded-xl border border-gray-100 flex items-center justify-between">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-bold text-gray-800">{p.titulo}</h3>
+                          <span className="text-[10px] bg-slate-100 px-2 py-0.5 rounded-full text-slate-500 font-bold uppercase">{p.tipo_prueba}</span>
+                        </div>
+                        <p className="text-sm text-gray-500">{p.estudiante?.nombres} {p.estudiante?.apellidos}</p>
+                        <div className="flex items-center gap-2 mt-1">
+                          <p className="text-xs text-gray-400">Rango: {new Date(p.fecha_inicio).toLocaleDateString()} - {new Date(p.fecha_fin).toLocaleDateString()}</p>
+                          {!p.permitir_retrasada && <span className="text-[10px] text-red-500 font-bold uppercase flex items-center gap-1"><AlertCircle className="w-3 h-3" /> Sin prórroga</span>}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        {p.completada && p.resultado && (
+                          <div className="text-right border-r pr-4 border-slate-100">
+                            <p className="text-[10px] font-black text-slate-400 uppercase">Puntaje</p>
+                            <p className="font-black text-[#3BB4C1] leading-none">{p.resultado.puntaje}</p>
+                            <p className="text-[10px] font-bold text-slate-500 uppercase mt-0.5">{p.resultado.nivel}</p>
+                          </div>
+                        )}
+                        <div className="flex flex-col items-end gap-1">
+                          <StatusBadge status={p.completada ? "completada" : "pendiente"} />
+                        </div>
+                      </div>
                     </div>
-                    <StatusBadge status={p.completada ? "completada" : "pendiente"} />
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+
 
             {activeTab === "citas" && (
               <div className="space-y-4">
@@ -652,19 +735,70 @@ export default function PsicologoDashboard() {
 
       {showTestModal && (
         <Modal title="Asignar Prueba Evaluativa" onClose={() => setShowTestModal(false)}>
-          <form onSubmit={handleAssignTest} className="space-y-4">
-            <input type="text" className="input-style" placeholder="Título de la prueba" value={testForm.titulo} onChange={e => setTestForm({...testForm, titulo: e.target.value})} required />
+          <form onSubmit={handleAssignTest} className="space-y-4 max-h-[70vh] overflow-y-auto pr-2 custom-scrollbar">
             <div className="grid grid-cols-2 gap-4">
+              <div className="col-span-2">
+                <label className="text-xs font-bold text-gray-500">Título de la prueba</label>
+                <input type="text" className="input-style" placeholder="Ej: Test de Ansiedad Semanal" value={testForm.titulo} onChange={e => setTestForm({...testForm, titulo: e.target.value})} required />
+              </div>
               <div>
-                <label className="text-xs font-bold text-gray-500">Inicio</label>
+                <label className="text-xs font-bold text-gray-500">Tipo de Prueba</label>
+                <select className="input-style" value={testForm.tipo_prueba} onChange={e => setTestForm({...testForm, tipo_prueba: e.target.value})}>
+                  <option value="Ansiedad">Ansiedad</option>
+                  <option value="Depresión">Depresión</option>
+                  <option value="Estrés">Estrés</option>
+                  <option value="Personalizado">Personalizado</option>
+                </select>
+              </div>
+              <div className="flex items-center gap-2 pt-6">
+                <input type="checkbox" id="retrasada" checked={testForm.permitir_retrasada} onChange={e => setTestForm({...testForm, permitir_retrasada: e.target.checked})} className="w-4 h-4 text-[#3BB4C1] border-gray-300 rounded focus:ring-[#3BB4C1]" />
+                <label htmlFor="retrasada" className="text-sm font-medium text-gray-700">Permitir retraso</label>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-500">Fecha Envío (Inicio)</label>
                 <input type="datetime-local" className="input-style" value={testForm.fecha_inicio} onChange={e => setTestForm({...testForm, fecha_inicio: e.target.value})} required />
               </div>
               <div>
-                <label className="text-xs font-bold text-gray-500">Fin</label>
+                <label className="text-xs font-bold text-gray-500">Fecha Entrega (Fin)</label>
                 <input type="datetime-local" className="input-style" value={testForm.fecha_fin} onChange={e => setTestForm({...testForm, fecha_fin: e.target.value})} required />
               </div>
             </div>
-            <button type="submit" className="w-full btn-primary">Asignar Prueba</button>
+
+            <div className="border-t pt-4">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="font-bold text-gray-800">Preguntas y Respuestas</h3>
+                <button type="button" onClick={addQuestion} className="text-xs bg-[#3BB4C1]/10 text-[#3BB4C1] px-3 py-1 rounded-lg font-bold hover:bg-[#3BB4C1]/20 flex items-center gap-1">
+                  <Plus className="w-3 h-3" /> Agregar Pregunta
+                </button>
+              </div>
+              
+              <div className="space-y-6">
+                {testForm.preguntas.map((q, qIdx) => (
+                  <div key={q.id} className="p-4 bg-gray-50 rounded-2xl border border-gray-100 relative">
+                    <button type="button" onClick={() => removeQuestion(q.id)} className="absolute top-2 right-2 text-gray-400 hover:text-red-500">
+                      <X className="w-4 h-4" />
+                    </button>
+                    <div className="space-y-3">
+                      <div>
+                        <label className="text-[10px] font-black uppercase text-gray-400">Pregunta {qIdx + 1}</label>
+                        <input type="text" className="input-style bg-white" placeholder="Escribe la pregunta..." value={q.texto} onChange={e => updateQuestion(q.id, e.target.value)} required />
+                      </div>
+                      <div className="grid grid-cols-1 gap-2">
+                        <label className="text-[10px] font-black uppercase text-gray-400">Opciones de Respuesta</label>
+                        {q.opciones.map((o, oIdx) => (
+                          <div key={oIdx} className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-gray-400 w-4">{o.valor}</span>
+                            <input type="text" className="input-style bg-white py-1 text-sm" placeholder={`Opción ${oIdx}`} value={o.texto} onChange={e => updateOption(q.id, oIdx, e.target.value)} required />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <button type="submit" className="w-full btn-primary py-3 text-lg mt-4 shadow-lg shadow-[#3BB4C1]/20">Asignar Prueba</button>
           </form>
         </Modal>
       )}

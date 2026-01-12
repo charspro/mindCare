@@ -37,15 +37,16 @@ export default function PruebaAsignadaPage() {
         return;
       }
 
-      const now = new Date();
-      const start = new Date(data.fecha_inicio);
-      const end = new Date(data.fecha_fin);
+        const now = new Date();
+        const start = new Date(data.fecha_inicio);
+        const end = new Date(data.fecha_fin);
 
-      if (now < start) {
-        setError(`Esta prueba estará disponible a partir del ${start.toLocaleString()}.`);
-      } else if (now > end) {
-        setError("El tiempo para realizar esta prueba ha expirado.");
-      }
+        if (now < start) {
+          setError(`Esta prueba estará disponible a partir del ${start.toLocaleString()}.`);
+        } else if (now > end && !data.permitir_retrasada) {
+          setError("El tiempo para realizar esta prueba ha expirado.");
+        }
+
 
       setPrueba(data);
       setLoading(false);
@@ -122,16 +123,17 @@ export default function PruebaAsignadaPage() {
     );
   }
 
-  const preguntas = prueba.preguntas;
-  const preguntaActual = preguntas[currentQuestion];
-  const progress = ((currentQuestion + 1) / preguntas.length) * 100;
-  const opciones = [
-    { valor: 0, texto: "Nunca" },
-    { valor: 1, texto: "Raramente" },
-    { valor: 2, texto: "A veces" },
-    { valor: 3, texto: "Frecuentemente" },
-    { valor: 4, texto: "Siempre" },
-  ];
+    const preguntas = prueba.preguntas;
+    const preguntaActual = preguntas[currentQuestion];
+    const progress = ((currentQuestion + 1) / preguntas.length) * 100;
+    const opciones = preguntaActual.opciones || [
+      { valor: 0, texto: "Nunca" },
+      { valor: 1, texto: "Raramente" },
+      { valor: 2, texto: "A veces" },
+      { valor: 3, texto: "Frecuentemente" },
+      { valor: 4, texto: "Siempre" },
+    ];
+
 
   return (
     <div className="min-h-screen gradient-bg py-12 px-4">

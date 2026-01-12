@@ -69,15 +69,34 @@ const nivelAnsiedadColors: Record<string, string> = {
   muy_alto: "bg-red-100 text-red-700",
 };
 
-export default function AdminDashboard() {
-  const router = useRouter();
-  const supabase = createClient();
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [usuarios, setUsuarios] = useState<Profile[]>([]);
-  const [actividades, setActividades] = useState<Actividad[]>([]);
-  const [actividadesAsignadas, setActividadesAsignadas] = useState<ActividadAsignada[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"usuarios" | "actividades" | "incumplimientos">("usuarios");
+  interface PruebaAsignada {
+    id: string;
+    titulo: string;
+    tipo_prueba: string;
+    fecha_fin: string;
+    completada: boolean;
+    resultado: any;
+    estudiante: {
+      nombres: string;
+      apellidos: string;
+    };
+    psicologo: {
+      nombres: string;
+      apellidos: string;
+    };
+  }
+
+  export default function AdminDashboard() {
+    const router = useRouter();
+    const supabase = createClient();
+    const [profile, setProfile] = useState<Profile | null>(null);
+    const [usuarios, setUsuarios] = useState<Profile[]>([]);
+    const [actividades, setActividades] = useState<Actividad[]>([]);
+    const [actividadesAsignadas, setActividadesAsignadas] = useState<ActividadAsignada[]>([]);
+    const [pruebasAsignadas, setPruebasAsignadas] = useState<PruebaAsignada[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [activeTab, setActiveTab] = useState<"usuarios" | "actividades" | "incumplimientos" | "pruebas">("usuarios");
+
   const [filterRole, setFilterRole] = useState<string>("todos");
   const [showActividadModal, setShowActividadModal] = useState(false);
   const [editingActividad, setEditingActividad] = useState<Actividad | null>(null);
@@ -140,17 +159,27 @@ export default function AdminDashboard() {
         .select("*, estudiante:estudiante_id(nombres, apellidos), actividad:actividad_id(titulo), psicologo:psicologo_id(nombres, apellidos)")
         .order("fecha_entrega", { ascending: false });
 
-      if (asignadasData) {
-        const now = new Date();
-        const processedData = asignadasData.map((act: ActividadAsignada) => {
-          const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
-          if (act.estado === "pendiente" && now > deadline) {
-            return { ...act, estado: "vencida" };
-          }
-          return act;
-        });
-        setActividadesAsignadas(processedData);
-      }
+        if (asignadasData) {
+          const now = new Date();
+          const processedData = asignadasData.map((act: ActividadAsignada) => {
+            const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
+            if (act.estado === "pendiente" && now > deadline) {
+              return { ...act, estado: "vencida" };
+            }
+            return act;
+          });
+          setActividadesAsignadas(processedData);
+        }
+
+        const { data: pruebasData } = await supabase
+          .from("pruebas_asignadas")
+          .select("*, estudiante:estudiante_id(nombres, apellidos), psicologo:psicologo_id(nombres, apellidos)")
+          .order("created_at", { ascending: false });
+
+        if (pruebasData) {
+          setPruebasAsignadas(pruebasData);
+        }
+
 
       setLoading(false);
     };
@@ -371,16 +400,26 @@ export default function AdminDashboard() {
                 <ClipboardList className="w-5 h-5 inline mr-2" />
                 Gestión de Actividades
               </button>
-              <button
-                onClick={() => setActiveTab("incumplimientos")}
-                className={`flex-1 py-4 px-6 font-semibold transition-colors ${
-                  activeTab === "incumplimientos" ? "text-red-500 border-b-2 border-red-500 bg-red-50" : "text-gray-500 hover:text-gray-700"
-                }`}
-              >
-                <AlertTriangle className="w-5 h-5 inline mr-2" />
-                Incumplimientos ({actividadesAsignadas.filter(a => a.estado === "vencida" || a.nota_incumplimiento).length})
-              </button>
-            </div>
+                <button
+                  onClick={() => setActiveTab("incumplimientos")}
+                  className={`flex-1 py-4 px-6 font-semibold transition-colors ${
+                    activeTab === "incumplimientos" ? "text-red-500 border-b-2 border-red-500 bg-red-50" : "text-gray-500 hover:text-gray-700"
+                  }`}
+                >
+                  <AlertTriangle className="w-5 h-5 inline mr-2" />
+                  Incumplimientos ({actividadesAsignadas.filter(a => a.estado === "vencida" || a.nota_incumplimiento).length})
+                </button>
+                <button
+                  onClick={() => setActiveTab("pruebas")}
+                  className={`flex-1 py-4 px-6 font-semibold transition-colors ${
+                    activeTab === "pruebas" ? "text-blue-500 border-b-2 border-blue-500 bg-blue-50" : "text-gray-500 hover:text-gray-700"
+                  }`}
+                >
+                  <Calendar className="w-5 h-5 inline mr-2" />
+                  Pruebas Asig.
+                </button>
+              </div>
+
 
           <div className="p-6">
             {activeTab === "usuarios" && (
@@ -586,10 +625,63 @@ export default function AdminDashboard() {
                     </div>
                   )}
                 </div>
+                )}
+
+              {activeTab === "pruebas" && (
+                <div className="space-y-4">
+                  <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <Calendar className="w-5 h-5 text-blue-500" />
+                    Pruebas Evaluativas Asignadas
+                  </h3>
+                  {pruebasAsignadas.length === 0 ? (
+                    <div className="text-center py-12 text-gray-500">
+                      <Calendar className="w-16 h-16 mx-auto mb-4 opacity-30" />
+                      <p>No hay pruebas asignadas</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {pruebasAsignadas.map((p) => (
+                        <div key={p.id} className="p-4 rounded-xl border border-gray-100 flex items-center justify-between bg-white shadow-sm">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h3 className="font-bold text-gray-800">{p.titulo}</h3>
+                              <span className="text-[10px] bg-slate-100 px-2 py-0.5 rounded-full text-slate-500 font-bold uppercase">{p.tipo_prueba}</span>
+                            </div>
+                            <p className="text-sm text-gray-600">
+                              Estudiante: <strong>{p.estudiante?.nombres} {p.estudiante?.apellidos}</strong>
+                            </p>
+                            <p className="text-xs text-gray-500">
+                              Psicólogo: {p.psicologo?.nombres} {p.psicologo?.apellidos}
+                            </p>
+                            <div className="flex items-center gap-2 mt-2 text-xs text-gray-400">
+                              <Calendar className="w-3.5 h-3.5" />
+                              <span>Límite: {new Date(p.fecha_fin).toLocaleDateString()}</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-4">
+                            {p.completada && p.resultado && (
+                              <div className="text-right border-r pr-4 border-slate-100">
+                                <p className="text-[10px] font-black text-slate-400 uppercase">Puntaje</p>
+                                <p className="font-black text-[#3BB4C1] leading-none">{p.resultado.puntaje}</p>
+                                <p className="text-[10px] font-bold text-slate-500 uppercase mt-0.5">{p.resultado.nivel}</p>
+                              </div>
+                            )}
+                            <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${
+                              p.completada ? "bg-green-100 text-green-700" : "bg-yellow-100 text-yellow-700"
+                            }`}>
+                              {p.completada ? "Completada" : "Pendiente"}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           </div>
         </main>
+
 
       {showActividadModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
