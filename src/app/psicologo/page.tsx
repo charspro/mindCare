@@ -736,23 +736,40 @@ export default function PsicologoDashboard() {
             )}
 
             {activeTab === "asignadas" && (
-              <div className="space-y-4">
+              <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
                 {actividadesAsignadas.map((act) => (
                   <div key={act.id} className="p-4 rounded-xl border border-gray-100 flex items-center justify-between">
                     <div>
                       <h3 className="font-bold text-gray-800">{act.actividad?.titulo}</h3>
                       <p className="text-sm text-gray-500">{act.estudiante?.nombres} {act.estudiante?.apellidos}</p>
-                      <p className="text-xs text-gray-400">Vence: {act.fecha_entrega} {act.hora_entrega?.slice(0, 5)}</p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <p className="text-xs text-gray-400">Vence: {new Date(act.fecha_entrega).toLocaleDateString()} {act.hora_entrega?.slice(0, 5)}</p>
+                      </div>
                     </div>
-                      <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-4">
+                      {(act.estado === "completada" || act.estado === "evaluada") && act.nota !== null && (
+                        <div className="text-right border-r pr-4 border-slate-100">
+                          <p className="text-[10px] font-black text-slate-400 uppercase">Calificación</p>
+                          <p className="font-black text-[#3BB4C1] leading-none">{act.nota}/20</p>
+                        </div>
+                      )}
+                      <div className="flex flex-col items-end gap-1">
                         <StatusBadge status={act.estado} />
-                        {act.nota !== null && <span className="font-bold text-[#3BB4C1]">{act.nota}/20</span>}
                         {act.estado !== "evaluada" && (
-                          <button onClick={() => { setSelectedActividadAsignada(act); setShowEvaluateModal(true); }} className="px-3 py-1 bg-[#3BB4C1] text-white rounded-lg text-sm hover:bg-[#2A9BA7]">Evaluar</button>
+                          <button 
+                            onClick={() => { setSelectedActividadAsignada(act); setShowEvaluateModal(true); }} 
+                            className="px-3 py-1 bg-[#3BB4C1] text-white rounded-lg text-[10px] font-black uppercase hover:bg-[#2A9BA7] transition-colors"
+                          >
+                            Evaluar
+                          </button>
                         )}
                       </div>
+                    </div>
                   </div>
                 ))}
+                {actividadesAsignadas.length === 0 && (
+                  <p className="text-center text-gray-400 italic py-8">No hay tareas asignadas</p>
+                )}
               </div>
             )}
 
@@ -1029,21 +1046,85 @@ export default function PsicologoDashboard() {
       )}
 
       {/* Other modals (Assign, Evaluate, History, CitaAction) remain with existing logic */}
-      {showAssignModal && (
-        <Modal title="Asignar Actividad" onClose={() => setShowAssignModal(false)}>
-          <form onSubmit={handleAssignActivity} className="space-y-4">
-            <select className="input-style" value={assignForm.actividad_id} onChange={e => setAssignForm({...assignForm, actividad_id: e.target.value})} required>
-              <option value="">Seleccionar actividad</option>
-              {actividades.map(a => <option key={a.id} value={a.id}>{a.titulo}</option>)}
-            </select>
-            <div className="grid grid-cols-2 gap-2">
-              <input type="date" className="input-style" value={assignForm.fecha_entrega} onChange={e => setAssignForm({...assignForm, fecha_entrega: e.target.value})} required />
-              <input type="time" className="input-style" value={assignForm.hora_entrega} onChange={e => setAssignForm({...assignForm, hora_entrega: e.target.value})} />
-            </div>
-            <button type="submit" className="w-full btn-primary">Asignar</button>
-          </form>
-        </Modal>
-      )}
+        {showAssignModal && (
+          <Modal title="Asignar Actividad / Tarea" onClose={() => setShowAssignModal(false)}>
+            <form onSubmit={handleAssignActivity} className="space-y-4 max-h-[70vh] overflow-y-auto pr-2 custom-scrollbar">
+              <div className="space-y-4">
+                <div>
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Seleccionar Actividad del Catálogo</label>
+                  <select 
+                    className="input-style mt-1" 
+                    value={assignForm.actividad_id} 
+                    onChange={e => setAssignForm({...assignForm, actividad_id: e.target.value})} 
+                    required
+                  >
+                    <option value="">Seleccionar actividad</option>
+                    {actividades.map(a => <option key={a.id} value={a.id}>{a.titulo} ({a.tipo})</option>)}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Fecha de Inicio</label>
+                    <input 
+                      type="date" 
+                      className="input-style mt-1" 
+                      value={assignForm.fecha_inicio} 
+                      onChange={e => setAssignForm({...assignForm, fecha_inicio: e.target.value})} 
+                      required 
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Hora de Inicio</label>
+                    <input 
+                      type="time" 
+                      className="input-style mt-1" 
+                      value={assignForm.hora_inicio} 
+                      onChange={e => setAssignForm({...assignForm, hora_inicio: e.target.value})} 
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Fecha de Entrega</label>
+                    <input 
+                      type="date" 
+                      className="input-style mt-1" 
+                      value={assignForm.fecha_entrega} 
+                      onChange={e => setAssignForm({...assignForm, fecha_entrega: e.target.value})} 
+                      required 
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Hora de Entrega</label>
+                    <input 
+                      type="time" 
+                      className="input-style mt-1" 
+                      value={assignForm.hora_entrega} 
+                      onChange={e => setAssignForm({...assignForm, hora_entrega: e.target.value})} 
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Instrucciones Personalizadas (Opcional)</label>
+                  <textarea 
+                    className="input-style mt-1 min-h-[100px] resize-none" 
+                    placeholder="Escribe instrucciones adicionales para el estudiante..."
+                    value={assignForm.descripcion_personalizada} 
+                    onChange={e => setAssignForm({...assignForm, descripcion_personalizada: e.target.value})} 
+                  />
+                  <p className="text-[10px] text-gray-400 mt-1 italic">Estas instrucciones se mostrarán al estudiante al realizar la actividad.</p>
+                </div>
+              </div>
+
+              <button type="submit" className="w-full btn-primary py-3 text-lg mt-4 shadow-lg shadow-[#3BB4C1]/20">
+                Asignar Tarea
+              </button>
+            </form>
+          </Modal>
+        )}
 
       {showEvaluateModal && (
         <Modal title="Evaluar Tarea" onClose={() => setShowEvaluateModal(false)}>
