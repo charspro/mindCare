@@ -682,36 +682,48 @@ export default function PsicologoDashboard() {
     // Preparar datos para el gráfico de evolución unificado
     const chartPointsMap: Record<string, any> = {};
 
-    const addPoint = (date: string, key: string, value: number | null, name: string) => {
+    const addPoint = (date: string, key: string, value: number | null, name: string, originalValue?: number) => {
       if (value === null || value === undefined) return;
-      const dateStr = new Date(date).toLocaleDateString();
+      const dateObj = new Date(date);
+      const dateStr = dateObj.toLocaleDateString();
       if (!chartPointsMap[dateStr]) {
         chartPointsMap[dateStr] = { 
           fecha: dateStr,
-          timestamp: new Date(date).getTime()
+          timestamp: dateObj.getTime(),
+          detalles: []
         };
       }
-      // Guardar el valor y el nombre para el tooltip
+      // Guardar el valor para la línea
       chartPointsMap[dateStr][key] = value;
-      chartPointsMap[dateStr][`${key}_nombre`] = name;
+      // Guardar detalles para el tooltip personalizado
+      chartPointsMap[dateStr].detalles.push({
+        key,
+        name,
+        value,
+        originalValue: originalValue ?? value,
+        color: key === 'ansiedad' ? '#EF4444' : 
+               key === 'actividades' ? '#10B981' : 
+               key === 'pruebas' ? '#3B82F6' : 
+               key === 'clinico' ? '#8B5CF6' : '#F59E0B'
+      });
     };
 
-    // 1. Tests de Ansiedad (Convertimos de escala 0-40 a 0-20 para unificar)
-    (testsData || []).forEach(t => addPoint(t.created_at, 'ansiedad', t.puntaje_total / 2, `Test de Ansiedad (${t.nivel_ansiedad})`));
+    // 1. Tests de Ansiedad (Convertimos de escala 0-40 a 0-20)
+    (testsData || []).forEach(t => addPoint(t.created_at, 'ansiedad', t.puntaje_total / 2, `Test de Ansiedad (${t.nivel_ansiedad})`, t.puntaje_total));
 
     // 2. Actividades (Escala 0-20)
     (actividadesData || []).filter(a => a.estado === 'evaluada' && a.nota !== null)
-      .forEach(a => addPoint(a.fecha_entrega, 'actividades', a.nota, a.actividad?.titulo || "Tarea"));
+      .forEach(a => addPoint(a.fecha_entrega, 'actividades', a.nota, a.actividad?.titulo || "Tarea", a.nota!));
 
     // 3. Pruebas (Escala dinámica, usualmente 0-20)
     (pruebasData || []).filter(p => (p.completada || p.nota !== null))
-      .forEach(p => addPoint(p.fecha_fin || p.created_at, 'pruebas', p.nota || p.resultado?.puntaje, p.titulo));
+      .forEach(p => addPoint(p.fecha_fin || p.created_at, 'pruebas', p.nota || p.resultado?.puntaje, p.titulo, p.nota || p.resultado?.puntaje));
 
-    // 4. Fichas Clínicas (Escala 0-10 -> Convertimos a 0-20 para ponderación)
-    (fichasData || []).forEach((f, idx) => addPoint(f.created_at!, 'clinico', (f.calificacion || 0) * 2, `Revisión Clínica #${(fichasData?.length || 0) - idx}`));
+    // 4. Fichas Clínicas (Escala 1-10 -> Convertimos a 0-20)
+    (fichasData || []).forEach((f, idx) => addPoint(f.created_at!, 'clinico', (f.calificacion || 0) * 2, `Revisión Clínica #${(fichasData?.length || 0) - idx}`, f.calificacion));
 
     // 5. Citas (Escala 0-20)
-    (citasData || []).forEach(c => addPoint(c.fecha, 'citas', c.calificacion, "Sesión Psicológica"));
+    (citasData || []).forEach(c => addPoint(c.fecha, 'citas', c.calificacion, "Sesión Psicológica", c.calificacion));
 
     const chartData = Object.values(chartPointsMap).sort((a, b) => a.timestamp - b.timestamp);
 
@@ -1416,20 +1428,27 @@ export default function PsicologoDashboard() {
                       <Tooltip 
                         content={({ active, payload, label }) => {
                           if (active && payload && payload.length) {
+                            const detalles = payload[0].payload.detalles || [];
                             return (
-                              <div className="bg-white p-4 rounded-xl shadow-xl border border-slate-100">
-                                <p className="text-xs font-bold text-slate-400 mb-2 uppercase tracking-wider">{label}</p>
-                                {payload.map((entry: any, index: number) => (
-                                  <div key={index} className="flex flex-col mb-2 last:mb-0">
-                                    <div className="flex items-center gap-2">
-                                      <div className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.color }} />
-                                      <span className="text-sm font-bold text-slate-700">{entry.name}: {entry.value}</span>
+                              <div className="bg-white p-4 rounded-xl shadow-2xl border border-slate-100 min-w-[200px]">
+                                <p className="text-xs font-black text-slate-400 mb-3 uppercase tracking-[0.1em] border-b pb-2">{label}</p>
+                                <div className="space-y-3">
+                                  {detalles.map((d: any, index: number) => (
+                                    <div key={index} className="flex flex-col gap-1 border-l-4 pl-3" style={{ borderColor: d.color }}>
+                                      <span className="text-sm font-black text-slate-800 leading-tight">{d.name}</span>
+                                      <div className="flex items-center justify-between mt-1">
+                                        <span className="text-xs font-bold text-slate-500 uppercase">Nota:</span>
+                                        <span className="text-sm font-black text-[#3BB4C1]">{d.value} <span className="text-[10px] text-slate-400">/20</span></span>
+                                      </div>
+                                      {d.originalValue !== undefined && d.originalValue !== d.value && (
+                                        <div className="flex items-center justify-between text-[10px] bg-slate-50 px-2 py-1 rounded-md">
+                                          <span className="text-slate-400 font-bold uppercase">Original:</span>
+                                          <span className="text-slate-600 font-black">{d.originalValue}</span>
+                                        </div>
+                                      )}
                                     </div>
-                                    <span className="text-[10px] text-slate-400 ml-4 italic">
-                                      {entry.payload[`${entry.dataKey}_nombre`] || "Sin nombre"}
-                                    </span>
-                                  </div>
-                                ))}
+                                  ))}
+                                </div>
                               </div>
                             );
                           }
