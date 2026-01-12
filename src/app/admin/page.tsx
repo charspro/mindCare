@@ -850,13 +850,13 @@ const nivelAnsiedadColors: Record<string, string> = {
                         </div>
                       </div>
                     </div>
-                  ))}
-</div>
+                    ))}
+                  </div>
                 </div>
               )}
 
-                {activeTab === "incumplimientos" && (
-                  <div className="max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
+              {activeTab === "incumplimientos" && (
+                <div className="max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
                   <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
                     <AlertTriangle className="w-5 h-5 text-red-500" />
                     Actividades Vencidas e Incumplimientos
@@ -911,7 +911,6 @@ const nivelAnsiedadColors: Record<string, string> = {
                                 )}
                               </div>
                             </div>
-                            </div>
                             {act.nota_incumplimiento && (
                               <div className="mt-3 p-3 bg-red-100 rounded-lg border border-red-200">
                                 <p className="text-xs font-bold text-red-700 uppercase mb-1">Nota de Incumplimiento</p>
@@ -923,7 +922,7 @@ const nivelAnsiedadColors: Record<string, string> = {
                     </div>
                   )}
                 </div>
-                )}
+              )}
 
                 {activeTab === "pruebas" && (
                   <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">

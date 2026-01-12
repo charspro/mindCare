@@ -216,6 +216,7 @@ export default function PsicologoDashboard() {
     institucion: "",
     fecha_obtencion: "",
     archivo: null as File | null,
+    archivo_url: "",
   });
 
   const [evaluatePruebaForm, setEvaluatePruebaForm] = useState({
@@ -676,7 +677,8 @@ export default function PsicologoDashboard() {
     e.preventDefault();
     setLoading(true);
 
-    let archivoUrl = "";
+    let archivoUrl = estudioForm.archivo_url || "";
+    
     if (estudioForm.archivo) {
       const fileExt = estudioForm.archivo.name.split(".").pop();
       const fileName = `${profile?.id}_${Date.now()}.${fileExt}`;
@@ -707,7 +709,7 @@ export default function PsicologoDashboard() {
     } else {
       toast.success("Estudio agregado correctamente");
       setShowEstudioModal(false);
-      setEstudioForm({ titulo: "", institucion: "", fecha_obtencion: "", archivo: null });
+      setEstudioForm({ titulo: "", institucion: "", fecha_obtencion: "", archivo: null, archivo_url: "" });
       fetchData();
     }
     setLoading(false);
@@ -1375,6 +1377,17 @@ export default function PsicologoDashboard() {
                 onChange={e => setEstudioForm({...estudioForm, archivo: e.target.files?.[0] || null})} 
               />
               <p className="text-[10px] text-slate-400 mt-1 italic">Puedes subir una imagen o PDF de tu título.</p>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-gray-500 uppercase">O ingresa una URL (Opcional)</label>
+              <input 
+                type="url" 
+                className="input-style" 
+                placeholder="https://ejemplo.com/mi-certificado.pdf"
+                value={estudioForm.archivo_url} 
+                onChange={e => setEstudioForm({...estudioForm, archivo_url: e.target.value})} 
+              />
+              <p className="text-[10px] text-slate-400 mt-1 italic">Si tienes el certificado en línea, pega aquí la URL.</p>
             </div>
             <button type="submit" disabled={loading} className="w-full btn-primary py-3 text-lg mt-4 shadow-lg shadow-[#3BB4C1]/20">
               {loading ? "Guardando..." : "Guardar Estudio"}
