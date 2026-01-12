@@ -43,24 +43,34 @@ interface Actividad {
 }
 
 interface ActividadAsignada {
+    id: string;
+    fecha_entrega: string;
+    hora_entrega: string;
+    estado: string;
+    nota: number | null;
+    nota_incumplimiento: string | null;
+    estudiante: {
+      nombres: string;
+      apellidos: string;
+    };
+    actividad: {
+      titulo: string;
+    };
+    psicologo: {
+      nombres: string;
+      apellidos: string;
+    };
+  }
+
+interface Estudio {
   id: string;
-  fecha_entrega: string;
-  hora_entrega: string;
-  estado: string;
-  nota: number | null;
-  nota_incumplimiento: string | null;
-  estudiante: {
-    nombres: string;
-    apellidos: string;
-  };
-  actividad: {
-    titulo: string;
-  };
-  psicologo: {
-    nombres: string;
-    apellidos: string;
-  };
+  psicologo_id: string;
+  titulo: string;
+  institucion: string;
+  fecha_obtencion: string;
+  archivo_url: string | null;
 }
+
 
 const nivelAnsiedadColors: Record<string, string> = {
   bajo: "bg-green-100 text-green-700",
@@ -94,11 +104,14 @@ const nivelAnsiedadColors: Record<string, string> = {
     const [actividades, setActividades] = useState<Actividad[]>([]);
     const [actividadesAsignadas, setActividadesAsignadas] = useState<ActividadAsignada[]>([]);
     const [pruebasAsignadas, setPruebasAsignadas] = useState<PruebaAsignada[]>([]);
+    const [estudios, setEstudios] = useState<Estudio[]>([]);
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<"usuarios" | "actividades" | "incumplimientos" | "pruebas">("usuarios");
 
   const [filterRole, setFilterRole] = useState<string>("todos");
   const [showActividadModal, setShowActividadModal] = useState(false);
+  const [showEstudiosAdminModal, setShowEstudiosAdminModal] = useState(false);
+  const [selectedPsicologo, setSelectedPsicologo] = useState<Profile | null>(null);
   const [editingActividad, setEditingActividad] = useState<Actividad | null>(null);
 
   const [actividadForm, setActividadForm] = useState({
@@ -319,11 +332,33 @@ const nivelAnsiedadColors: Record<string, string> = {
     setUsuarios(usuarios.filter((u) => u.id !== id));
   };
 
-  const filteredUsuarios = filterRole === "todos" 
-    ? usuarios 
-    : usuarios.filter((u) => u.role === filterRole);
+    const filteredUsuarios = filterRole === "todos" 
+      ? usuarios 
+      : usuarios.filter((u) => u.role === filterRole);
 
-  const stats = {
+  const fetchEstudiosPsicologo = async (psicologoId: string) => {
+    const { data, error } = await supabase
+      .from("estudios_psicologo")
+      .select("*")
+      .eq("psicologo_id", psicologoId)
+      .order("created_at", { ascending: false });
+    
+    if (!error && data) {
+      setEstudios(data);
+    }
+  };
+
+  const handleDeleteEstudioAdmin = async (id: string) => {
+    if (!confirm("¿Eliminar este estudio?")) return;
+    const { error } = await supabase.from("estudios_psicologo").delete().eq("id", id);
+    if (!error) {
+      toast.success("Estudio eliminado");
+      if (selectedPsicologo) fetchEstudiosPsicologo(selectedPsicologo.id);
+    }
+  };
+
+    const stats = {
+
     total: usuarios.length,
     estudiantes: usuarios.filter((u) => u.role === "estudiante").length,
     psicologos: usuarios.filter((u) => u.role === "psicologo").length,
@@ -517,16 +552,33 @@ const nivelAnsiedadColors: Record<string, string> = {
                               <p className="text-sm text-gray-600">{user.especialidad}</p>
                             )}
                           </td>
-                          <td className="py-3 px-4">
-                            {user.email !== "admin@ansiedad.com" && (
-                              <button
-                                onClick={() => handleDeleteUsuario(user.id, user.email)}
-                                className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                              >
-                                <Trash2 className="w-5 h-5" />
-                              </button>
-                            )}
-                          </td>
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-2">
+                                {user.role === "psicologo" && (
+                                  <button
+                                    onClick={() => {
+                                      setSelectedPsicologo(user);
+                                      fetchEstudiosPsicologo(user.id);
+                                      setShowEstudiosAdminModal(true);
+                                    }}
+                                    className="p-2 text-[#3BB4C1] hover:bg-[#3BB4C1]/10 rounded-lg transition-colors"
+                                    title="Ver Estudios"
+                                  >
+                                    <Shield className="w-5 h-5" />
+                                  </button>
+                                )}
+                                {user.email !== "admin@ansiedad.com" && (
+                                  <button
+                                    onClick={() => handleDeleteUsuario(user.id, user.email)}
+                                    className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                                    title="Eliminar Usuario"
+                                  >
+                                    <Trash2 className="w-5 h-5" />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+
                         </tr>
                       ))}
                     </tbody>
@@ -847,6 +899,47 @@ const nivelAnsiedadColors: Record<string, string> = {
                 {editingActividad ? "Guardar Cambios" : "Crear Actividad"}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showEstudiosAdminModal && selectedPsicologo && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl p-6 w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between mb-6">
+              <div>
+                <h2 className="text-xl font-bold text-gray-800">Estudios de {selectedPsicologo.nombres}</h2>
+                <p className="text-sm text-gray-500">Gestión administrativa de títulos y certificados</p>
+              </div>
+              <button onClick={() => setShowEstudiosAdminModal(false)} className="text-gray-400 hover:text-gray-600">
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+            
+            <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar space-y-4">
+              {estudios.map((est) => (
+                <div key={est.id} className="p-4 bg-gray-50 rounded-2xl border border-gray-100 flex justify-between items-center group">
+                  <div>
+                    <h4 className="font-bold text-gray-800">{est.titulo}</h4>
+                    <p className="text-sm text-gray-500">{est.institucion}</p>
+                    <div className="flex items-center gap-3 mt-1">
+                      <span className="text-[10px] text-gray-400 font-bold uppercase">{est.fecha_obtencion}</span>
+                      {est.archivo_url && (
+                        <a href={est.archivo_url} target="_blank" rel="noopener noreferrer" className="text-[10px] text-[#3BB4C1] font-black uppercase hover:underline">Ver Documento</a>
+                      )}
+                    </div>
+                  </div>
+                  <button onClick={() => handleDeleteEstudioAdmin(est.id)} className="p-2 text-red-300 hover:text-red-500 transition-colors">
+                    <Trash2 className="w-5 h-5" />
+                  </button>
+                </div>
+              ))}
+              {estudios.length === 0 && (
+                <div className="text-center py-10 bg-gray-50 rounded-2xl border-2 border-dashed border-gray-200">
+                  <p className="text-gray-400">Este psicólogo no tiene estudios registrados.</p>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

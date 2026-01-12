@@ -34,13 +34,22 @@ interface Profile {
 }
 
 interface Psicologo {
+    id: string;
+    nombres: string;
+    apellidos: string;
+    especialidad: string;
+  }
+
+interface Estudio {
   id: string;
-  nombres: string;
-  apellidos: string;
-  especialidad: string;
+  titulo: string;
+  institucion: string;
+  fecha_obtencion: string;
+  archivo_url: string | null;
 }
 
-interface Cita {
+  interface Cita {
+
   id: string;
   fecha: string;
   hora: string;
@@ -112,6 +121,7 @@ export default function EstudianteDashboard() {
   const supabase = createClient();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [psicologo, setPsicologo] = useState<Psicologo | null>(null);
+  const [estudios, setEstudios] = useState<Estudio[]>([]);
   const [actividades, setActividades] = useState<Actividad[]>([]);
   const [pruebas, setPruebas] = useState<PruebaAsignada[]>([]);
   const [citas, setCitas] = useState<Cita[]>([]);
@@ -140,10 +150,23 @@ export default function EstudianteDashboard() {
       .eq("id", user.id)
       .single();
 
-    if (profileData) {
-      setProfile(profileData);
-      setPsicologo(profileData.psicologo);
-    }
+      if (profileData) {
+        setProfile(profileData);
+        setPsicologo(profileData.psicologo);
+
+        if (profileData.psicologo) {
+          const { data: estudiosData } = await supabase
+            .from("estudios_psicologo")
+            .select("*")
+            .eq("psicologo_id", profileData.psicologo.id)
+            .order("created_at", { ascending: false });
+          
+          if (estudiosData) {
+            setEstudios(estudiosData);
+          }
+        }
+      }
+
 
     // Tareas
     const { data: actividadesData } = await supabase
@@ -424,16 +447,46 @@ export default function EstudianteDashboard() {
                 <User className="w-6 h-6 text-[#3BB4C1]" /> Mi Psicólogo
               </h2>
               {psicologo && (
-                <div className="flex items-center gap-6 p-4 rounded-2xl bg-sky-50/30 border border-sky-100">
-                  <div className="w-20 h-20 rounded-2xl bg-[#3BB4C1] flex items-center justify-center shadow-lg overflow-hidden">
-                    <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${psicologo.nombres}`} alt="Avatar" className="w-full h-full" />
+                  <div className="flex flex-col gap-6 p-6 rounded-3xl bg-sky-50/30 border border-sky-100">
+                    <div className="flex items-center gap-6">
+                      <div className="w-20 h-20 rounded-2xl bg-[#3BB4C1] flex items-center justify-center shadow-lg overflow-hidden">
+                        <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${psicologo.nombres}`} alt="Avatar" className="w-full h-full" />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="text-xl font-bold text-slate-800">{psicologo.nombres} {psicologo.apellidos}</h3>
+                        <p className="text-[#3BB4C1] font-bold text-sm">{psicologo.especialidad}</p>
+                        <button onClick={() => setShowAppointmentModal(true)} className="mt-4 px-4 py-2 bg-white border border-teal-100 text-[#3BB4C1] text-xs font-bold rounded-xl hover:bg-teal-50 transition-all shadow-sm">Solicitar Cita</button>
+                      </div>
+                    </div>
+
+                    {estudios.length > 0 && (
+                      <div className="pt-4 border-t border-sky-100">
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Formación y Títulos</p>
+                        <div className="space-y-3">
+                          {estudios.map((est) => (
+                            <div key={est.id} className="flex items-start gap-3 group">
+                              <div className="mt-1 w-2 h-2 rounded-full bg-[#3BB4C1]"></div>
+                              <div>
+                                <p className="text-sm font-bold text-slate-700 leading-tight">{est.titulo}</p>
+                                <p className="text-[11px] text-slate-500">{est.institucion} ({est.fecha_obtencion.split("-")[0]})</p>
+                                {est.archivo_url && (
+                                  <a 
+                                    href={est.archivo_url} 
+                                    target="_blank" 
+                                    rel="noopener noreferrer"
+                                    className="text-[10px] text-[#3BB4C1] font-black uppercase hover:underline inline-block mt-1"
+                                  >
+                                    Ver Certificado
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex-1">
-                    <h3 className="text-xl font-bold text-slate-800">{psicologo.nombres} {psicologo.apellidos}</h3>
-                    <p className="text-[#3BB4C1] font-bold text-sm">{psicologo.especialidad}</p>
-                    <button onClick={() => setShowAppointmentModal(true)} className="mt-4 px-4 py-2 bg-white border border-teal-100 text-[#3BB4C1] text-xs font-bold rounded-xl hover:bg-teal-50 transition-all shadow-sm">Solicitar Cita</button>
-                  </div>
-                </div>
+
               )}
             </div>
 

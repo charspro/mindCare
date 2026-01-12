@@ -128,6 +128,15 @@ interface Actividad {
     };
   }
 
+interface Estudio {
+  id: string;
+  psicologo_id: string;
+  titulo: string;
+  institucion: string;
+  fecha_obtencion: string;
+  archivo_url: string | null;
+}
+
 
 interface TestAnsiedad {
   id: string;
@@ -184,8 +193,9 @@ export default function PsicologoDashboard() {
   const [actividades, setActividades] = useState<Actividad[]>([]);
   const [actividadesAsignadas, setActividadesAsignadas] = useState<ActividadAsignada[]>([]);
   const [pruebasAsignadas, setPruebasAsignadas] = useState<PruebaAsignada[]>([]);
+  const [estudios, setEstudios] = useState<Estudio[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"estudiantes" | "actividades" | "asignadas" | "citas" | "pruebas">("estudiantes");
+  const [activeTab, setActiveTab] = useState<"estudiantes" | "actividades" | "asignadas" | "citas" | "pruebas" | "perfil">("estudiantes");
   const [selectedEstudiante, setSelectedEstudiante] = useState<Estudiante | null>(null);
   const [citas, setCitas] = useState<Cita[]>([]);
   const [showAssignModal, setShowAssignModal] = useState(false);
@@ -194,10 +204,19 @@ export default function PsicologoDashboard() {
   const [showFichaHistoryModal, setShowFichaHistoryModal] = useState(false);
   const [showTestModal, setShowTestModal] = useState(false);
   const [showCitaActionModal, setShowCitaActionModal] = useState(false);
+  const [showEstudioModal, setShowEstudioModal] = useState(false);
   const [selectedCita, setSelectedCita] = useState<Cita | null>(null);
   const [selectedActividadAsignada, setSelectedActividadAsignada] = useState<ActividadAsignada | null>(null);
   const [selectedPruebaAsignada, setSelectedPruebaAsignada] = useState<PruebaAsignada | null>(null);
   const [showEvaluatePruebaModal, setShowEvaluatePruebaModal] = useState(false);
+  
+  const [estudioForm, setEstudioForm] = useState({
+    titulo: "",
+    institucion: "",
+    fecha_obtencion: "",
+    archivo: null as File | null,
+  });
+
   const [evaluatePruebaForm, setEvaluatePruebaForm] = useState({
     nota: "",
   });
@@ -392,6 +411,16 @@ export default function PsicologoDashboard() {
     
     if (pruebasData) {
       setPruebasAsignadas(pruebasData);
+    }
+
+    const { data: estudiosData } = await supabase
+      .from("estudios_psicologo")
+      .select("*")
+      .eq("psicologo_id", user.id)
+      .order("created_at", { ascending: false });
+
+    if (estudiosData) {
+      setEstudios(estudiosData);
     }
 
     const { data: citasData } = await supabase
@@ -642,6 +671,60 @@ export default function PsicologoDashboard() {
     fetchData();
   };
 
+  const handleSaveEstudio = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+
+    let archivoUrl = "";
+    if (estudioForm.archivo) {
+      const fileExt = estudioForm.archivo.name.split(".").pop();
+      const fileName = `${profile?.id}_${Date.now()}.${fileExt}`;
+      const filePath = `estudios/${fileName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("psicologos")
+        .upload(filePath, estudioForm.archivo);
+
+      if (!uploadError) {
+        const { data: { publicUrl } } = supabase.storage
+          .from("psicologos")
+          .getPublicUrl(filePath);
+        archivoUrl = publicUrl;
+      }
+    }
+
+    const { error } = await supabase.from("estudios_psicologo").insert({
+      psicologo_id: profile?.id,
+      titulo: estudioForm.titulo,
+      institucion: estudioForm.institucion,
+      fecha_obtencion: estudioForm.fecha_obtencion,
+      archivo_url: archivoUrl || null,
+    });
+
+    if (error) {
+      toast.error("Error al guardar estudio");
+    } else {
+      toast.success("Estudio agregado correctamente");
+      setShowEstudioModal(false);
+      setEstudioForm({ titulo: "", institucion: "", fecha_obtencion: "", archivo: null });
+      fetchData();
+    }
+    setLoading(false);
+  };
+
+  const handleDeleteEstudio = async (id: string) => {
+    if (!confirm("¿Estás seguro de eliminar este estudio?")) return;
+
+    const { error } = await supabase.from("estudios_psicologo").delete().eq("id", id);
+
+    if (error) {
+      toast.error("Error al eliminar");
+    } else {
+      toast.success("Eliminado");
+      fetchData();
+    }
+  };
+
   const viewStudentHistory = async (estudiante: Estudiante) => {
     setSelectedEstudiante(estudiante);
     const { data: testsData } = await supabase
@@ -819,6 +902,7 @@ export default function PsicologoDashboard() {
             <TabButton active={activeTab === "asignadas"} onClick={() => setActiveTab("asignadas")} icon={<Calendar className="w-4 h-4" />} label="Tareas Asig." />
             <TabButton active={activeTab === "pruebas"} onClick={() => setActiveTab("pruebas")} icon={<FileText className="w-4 h-4" />} label="Pruebas Asig." />
             <TabButton active={activeTab === "citas"} onClick={() => setActiveTab("citas")} icon={<Clock className="w-4 h-4" />} label="Citas" />
+            <TabButton active={activeTab === "perfil"} onClick={() => setActiveTab("perfil")} icon={<User className="w-4 h-4" />} label="Mi Perfil" />
           </div>
 
           <div className="p-6">
@@ -1024,6 +1108,64 @@ export default function PsicologoDashboard() {
                 )}
               </div>
             )}
+
+            {activeTab === "perfil" && (
+              <div className="space-y-6">
+                <div className="flex justify-between items-center">
+                  <div>
+                    <h3 className="text-xl font-bold text-slate-800">Mi Perfil Profesional</h3>
+                    <p className="text-sm text-slate-500">Gestiona tus títulos, estudios y certificados.</p>
+                  </div>
+                  <button 
+                    onClick={() => setShowEstudioModal(true)}
+                    className="flex items-center gap-2 px-4 py-2 bg-[#3BB4C1] text-white rounded-xl font-bold hover:bg-[#2A9BA7] transition-all shadow-md"
+                  >
+                    <Plus className="w-5 h-5" /> Agregar Estudio
+                  </button>
+                </div>
+
+                <div className="grid gap-4">
+                  {estudios.map((est) => (
+                    <div key={est.id} className="p-5 bg-white rounded-2xl border border-slate-100 shadow-sm flex justify-between items-center group">
+                      <div className="flex items-start gap-4">
+                        <div className="w-12 h-12 bg-[#3BB4C1]/10 rounded-xl flex items-center justify-center text-[#3BB4C1]">
+                          <FileText className="w-6 h-6" />
+                        </div>
+                        <div>
+                          <h4 className="font-black text-slate-800 text-lg">{est.titulo}</h4>
+                          <p className="text-sm font-bold text-slate-500">{est.institucion}</p>
+                          <div className="flex items-center gap-3 mt-1">
+                            <span className="text-[10px] text-slate-400 font-bold uppercase">{est.fecha_obtencion}</span>
+                            {est.archivo_url && (
+                              <a 
+                                href={est.archivo_url} 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                className="text-[10px] text-[#3BB4C1] font-black uppercase hover:underline flex items-center gap-1"
+                              >
+                                <Plus className="w-3 h-3" /> Ver Certificado
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <button 
+                        onClick={() => handleDeleteEstudio(est.id)}
+                        className="p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
+                      >
+                        <LogOut className="w-5 h-5 rotate-180" /> {/* Using logout icon as a placeholder for delete if trash is not imported */}
+                      </button>
+                    </div>
+                  ))}
+                  {estudios.length === 0 && (
+                    <div className="text-center py-20 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
+                      <Star className="w-16 h-16 text-slate-200 mx-auto mb-4" />
+                      <p className="text-slate-400 font-bold">Aún no has agregado tus estudios profesionales.</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </main>
@@ -1188,6 +1330,57 @@ export default function PsicologoDashboard() {
             </div>
           </Modal>
         )}
+
+      {showEstudioModal && (
+        <Modal title="Agregar Título / Estudio" onClose={() => setShowEstudioModal(false)}>
+          <form onSubmit={handleSaveEstudio} className="space-y-4">
+            <div>
+              <label className="text-xs font-bold text-gray-500 uppercase">Título / Especialidad</label>
+              <input 
+                type="text" 
+                className="input-style" 
+                placeholder="Ej: Licenciatura en Psicología Clínica" 
+                value={estudioForm.titulo} 
+                onChange={e => setEstudioForm({...estudioForm, titulo: e.target.value})} 
+                required 
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-gray-500 uppercase">Institución</label>
+              <input 
+                type="text" 
+                className="input-style" 
+                placeholder="Ej: Universidad Nacional" 
+                value={estudioForm.institucion} 
+                onChange={e => setEstudioForm({...estudioForm, institucion: e.target.value})} 
+                required 
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-gray-500 uppercase">Fecha de Obtención</label>
+              <input 
+                type="date" 
+                className="input-style" 
+                value={estudioForm.fecha_obtencion} 
+                onChange={e => setEstudioForm({...estudioForm, fecha_obtencion: e.target.value})} 
+                required 
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-gray-500 uppercase">Cargar Certificado (Opcional)</label>
+              <input 
+                type="file" 
+                className="input-style pt-2" 
+                onChange={e => setEstudioForm({...estudioForm, archivo: e.target.files?.[0] || null})} 
+              />
+              <p className="text-[10px] text-slate-400 mt-1 italic">Puedes subir una imagen o PDF de tu título.</p>
+            </div>
+            <button type="submit" disabled={loading} className="w-full btn-primary py-3 text-lg mt-4 shadow-lg shadow-[#3BB4C1]/20">
+              {loading ? "Guardando..." : "Guardar Estudio"}
+            </button>
+          </form>
+        </Modal>
+      )}
 
       {showTestModal && (
         <Modal title="Asignar Prueba Evaluativa" onClose={() => setShowTestModal(false)}>
