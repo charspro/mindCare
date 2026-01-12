@@ -152,7 +152,11 @@ function AuthContent() {
     });
 
     if (authError) {
-      toast.error("Error al crear cuenta: " + authError.message);
+      if (authError.message.includes("rate limit exceeded")) {
+        toast.error("Has intentado registrarte demasiadas veces. Por favor, espera unos minutos o intenta con otro correo.");
+      } else {
+        toast.error("Error al crear cuenta: " + authError.message);
+      }
       setLoading(false);
       return;
     }

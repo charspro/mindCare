@@ -16,6 +16,7 @@ export async function POST() {
         nombres: "Admin",
         apellidos: "Sistema",
         codigo_generado: "ADM-000001",
+        is_verified: true,
       },
     },
     {
@@ -27,6 +28,7 @@ export async function POST() {
         apellidos: "López",
         codigo_generado: "PSI-000001",
         especialidad: "Psicología Clínica",
+        is_verified: true,
       },
     },
     {
@@ -39,48 +41,57 @@ export async function POST() {
         codigo_generado: "EST-000001",
         carrera: "Ingeniería en Software",
         cedula: "1712345678",
+        is_verified: true,
       },
     },
   ];
 
-  const results = [];
+  try {
+    // 1. Obtener todos los usuarios de Auth
+    const { data: { users }, error: listError } = await supabase.auth.admin.listUsers();
+    
+    if (listError) throw listError;
 
-  for (const user of testUsers) {
-    const { data: existingUsers } = await supabase
-      .from("profiles")
-      .select("email")
-      .eq("email", user.email);
-
-    if (existingUsers && existingUsers.length > 0) {
-      results.push({ email: user.email, status: "already exists" });
-      continue;
+    // 2. Eliminar todos los usuarios (Auth y Cascade a Profiles si está configurado, sino manual)
+    for (const user of users) {
+      await supabase.auth.admin.deleteUser(user.id);
     }
 
-    const { data: authData, error: authError } = await supabase.auth.admin.createUser({
-      email: user.email,
-      password: user.password,
-      email_confirm: true,
-    });
+    // Limpiar tabla profiles por si acaso (si no hay cascade delete)
+    await supabase.from("profiles").delete().neq("email", "dummy@example.com");
 
-    if (authError) {
-      results.push({ email: user.email, status: "auth error", error: authError.message });
-      continue;
-    }
+    const results = [];
 
-    if (authData.user) {
-      const { error: profileError } = await supabase.from("profiles").insert({
-        id: authData.user.id,
+    // 3. Crear los nuevos usuarios
+    for (const user of testUsers) {
+      const { data: authData, error: authError } = await supabase.auth.admin.createUser({
         email: user.email,
-        ...user.profile,
+        password: user.password,
+        email_confirm: true,
       });
 
-      if (profileError) {
-        results.push({ email: user.email, status: "profile error", error: profileError.message });
-      } else {
-        results.push({ email: user.email, status: "created" });
+      if (authError) {
+        results.push({ email: user.email, status: "auth error", error: authError.message });
+        continue;
+      }
+
+      if (authData.user) {
+        const { error: profileError } = await supabase.from("profiles").insert({
+          id: authData.user.id,
+          email: user.email,
+          ...user.profile,
+        });
+
+        if (profileError) {
+          results.push({ email: user.email, status: "profile error", error: profileError.message });
+        } else {
+          results.push({ email: user.email, status: "created" });
+        }
       }
     }
-  }
 
-  return NextResponse.json({ results });
+    return NextResponse.json({ message: "Base de datos reseteada con éxito", results });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
 }
