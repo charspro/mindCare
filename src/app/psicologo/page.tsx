@@ -358,82 +358,35 @@ export default function PsicologoDashboard() {
       return;
     }
 
-    const { data: profileData } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", user.id)
-      .single();
+    const [profileResult, estudiantesResult, actividadesResult, asignadasResult, pruebasResult, estudiosResult, citasResult] = await Promise.all([
+      supabase.from("profiles").select("*").eq("id", user.id).single(),
+      supabase.from("profiles").select("*").eq("role", "estudiante").eq("psicologo_asignado_id", user.id),
+      supabase.from("actividades").select("*").order("titulo"),
+      supabase.from("actividades_asignadas").select("*, estudiante:estudiante_id(nombres, apellidos), actividad:actividad_id(titulo, tipo)").eq("psicologo_id", user.id).order("created_at", { ascending: false }),
+      supabase.from("pruebas_asignadas").select("*, estudiante:estudiante_id(nombres, apellidos)").eq("psicologo_id", user.id).order("created_at", { ascending: false }),
+      supabase.from("estudios_psicologo").select("*").eq("psicologo_id", user.id).order("created_at", { ascending: false }),
+      supabase.from("citas").select("*, estudiante:estudiante_id(nombres, apellidos)").eq("psicologo_id", user.id).order("fecha", { ascending: false }),
+    ]);
 
-    if (profileData) {
-      setProfile(profileData);
-    }
-
-    const { data: estudiantesData } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("role", "estudiante")
-      .eq("psicologo_asignado_id", user.id);
-
-    if (estudiantesData) {
-      setEstudiantes(estudiantesData);
-    }
-
-    const { data: actividadesData } = await supabase
-      .from("actividades")
-      .select("*")
-      .order("titulo");
-
-    if (actividadesData) {
-      setActividades(actividadesData);
-    }
-
-      const { data: asignadasData } = await supabase
-        .from("actividades_asignadas")
-        .select("*, estudiante:estudiante_id(nombres, apellidos), actividad:actividad_id(titulo, tipo)")
-        .eq("psicologo_id", user.id)
-      .order("created_at", { ascending: false });
-
-    if (asignadasData) {
+    if (profileResult.data) setProfile(profileResult.data);
+    if (estudiantesResult.data) setEstudiantes(estudiantesResult.data);
+    if (actividadesResult.data) setActividades(actividadesResult.data);
+    
+    if (asignadasResult.data) {
       const now = new Date();
-        const updatedData = asignadasData.map((act: ActividadAsignada) => {
-          const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
-          if (act.estado === "pendiente" && now > deadline) {
-            return { ...act, estado: act.permitir_retrasada ? "pendiente" : "vencida" };
-          }
-          return act;
-        });
+      const updatedData = asignadasResult.data.map((act: ActividadAsignada) => {
+        const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
+        if (act.estado === "pendiente" && now > deadline) {
+          return { ...act, estado: act.permitir_retrasada ? "pendiente" : "vencida" };
+        }
+        return act;
+      });
       setActividadesAsignadas(updatedData);
     }
 
-    const { data: pruebasData } = await supabase
-      .from("pruebas_asignadas")
-      .select("*, estudiante:estudiante_id(nombres, apellidos)")
-      .eq("psicologo_id", user.id)
-      .order("created_at", { ascending: false });
-    
-    if (pruebasData) {
-      setPruebasAsignadas(pruebasData);
-    }
-
-    const { data: estudiosData } = await supabase
-      .from("estudios_psicologo")
-      .select("*")
-      .eq("psicologo_id", user.id)
-      .order("created_at", { ascending: false });
-
-    if (estudiosData) {
-      setEstudios(estudiosData);
-    }
-
-    const { data: citasData } = await supabase
-      .from("citas")
-      .select("*, estudiante:estudiante_id(nombres, apellidos)")
-      .eq("psicologo_id", user.id)
-      .order("fecha", { ascending: false });
-
-    if (citasData) {
-      setCitas(citasData);
-    }
+    if (pruebasResult.data) setPruebasAsignadas(pruebasResult.data);
+    if (estudiosResult.data) setEstudios(estudiosResult.data);
+    if (citasResult.data) setCitas(citasResult.data);
 
     setLoading(false);
   };
@@ -867,6 +820,46 @@ export default function PsicologoDashboard() {
     });
     setShowHistoryModal(true);
   };
+
+  if (loading) return (
+    <div className="min-h-screen bg-gray-50">
+      <nav className="gradient-bg p-4 shadow-lg">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-white/20 backdrop-blur rounded-xl flex items-center justify-center">
+              <Brain className="w-6 h-6 text-white" />
+            </div>
+            <span className="text-xl font-bold text-white">MindCare</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="skeleton w-24 h-4 bg-white/30 rounded"></div>
+            <div className="skeleton w-8 h-8 rounded-lg bg-white/20"></div>
+          </div>
+        </div>
+      </nav>
+      <main className="max-w-7xl mx-auto p-6">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+          {[1,2,3,4].map(i => (
+            <div key={i} className="bg-white rounded-2xl p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <div className="skeleton w-10 h-10 rounded-xl"></div>
+                <div className="skeleton h-8 w-12"></div>
+              </div>
+              <div className="skeleton h-4 w-20 mt-2"></div>
+            </div>
+          ))}
+        </div>
+        <div className="bg-white rounded-2xl p-6 shadow-sm">
+          <div className="flex gap-2 mb-6">
+            {[1,2,3,4,5,6].map(i => <div key={i} className="skeleton h-10 w-24 rounded-full"></div>)}
+          </div>
+          <div className="space-y-3">
+            {[1,2,3,4].map(i => <div key={i} className="skeleton h-20 w-full rounded-xl"></div>)}
+          </div>
+        </div>
+      </main>
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-gray-50">

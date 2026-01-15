@@ -144,40 +144,29 @@ export default function EstudianteDashboard() {
       return;
     }
 
-    const { data: profileData } = await supabase
-      .from("profiles")
-      .select("*, psicologo:psicologo_asignado_id(id, nombres, apellidos, especialidad)")
-      .eq("id", user.id)
-      .single();
+    const today = new Date().toISOString().split("T")[0];
+    
+    const [profileResult, actividadesResult, pruebasResult, citasResult, emotionResult] = await Promise.all([
+      supabase.from("profiles").select("*, psicologo:psicologo_asignado_id(id, nombres, apellidos, especialidad)").eq("id", user.id).single(),
+      supabase.from("actividades_asignadas").select("*, actividad:actividad_id(titulo, descripcion, tipo_recurso, url_recurso, instrucciones)").eq("estudiante_id", user.id).order("fecha_entrega", { ascending: true }),
+      supabase.from("pruebas_asignadas").select("*").eq("estudiante_id", user.id).eq("completada", false).order("fecha_fin", { ascending: true }),
+      supabase.from("citas").select("*").eq("estudiante_id", user.id).order("fecha", { ascending: false }).limit(5),
+      supabase.from("registro_emociones").select("emocion").eq("estudiante_id", user.id).eq("fecha", today).single(),
+    ]);
 
-      if (profileData) {
-        setProfile(profileData);
-        setPsicologo(profileData.psicologo);
-
-        if (profileData.psicologo) {
-          const { data: estudiosData } = await supabase
-            .from("estudios_psicologo")
-            .select("*")
-            .eq("psicologo_id", profileData.psicologo.id)
-            .order("created_at", { ascending: false });
-          
-          if (estudiosData) {
-            setEstudios(estudiosData);
-          }
-        }
+    if (profileResult.data) {
+      setProfile(profileResult.data);
+      setPsicologo(profileResult.data.psicologo);
+      
+      if (profileResult.data.psicologo) {
+        const { data: estudiosData } = await supabase.from("estudios_psicologo").select("*").eq("psicologo_id", profileResult.data.psicologo.id).order("created_at", { ascending: false });
+        if (estudiosData) setEstudios(estudiosData);
       }
+    }
 
-
-    // Tareas
-    const { data: actividadesData } = await supabase
-      .from("actividades_asignadas")
-      .select("*, actividad:actividad_id(titulo, descripcion, tipo_recurso, url_recurso, instrucciones)")
-      .eq("estudiante_id", user.id)
-      .order("fecha_entrega", { ascending: true });
-
-    if (actividadesData) {
+    if (actividadesResult.data) {
       const now = new Date();
-      const processedActividades = actividadesData.map((act: Actividad) => {
+      const processedActividades = actividadesResult.data.map((act: Actividad) => {
         const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
         if (act.estado === "pendiente" && now > deadline) {
           return { ...act, estado: act.permitir_retrasada ? "pendiente" : "vencida" };
@@ -187,42 +176,9 @@ export default function EstudianteDashboard() {
       setActividades(processedActividades);
     }
 
-    // Pruebas
-    const { data: pruebasData } = await supabase
-      .from("pruebas_asignadas")
-      .select("*")
-      .eq("estudiante_id", user.id)
-      .eq("completada", false)
-      .order("fecha_fin", { ascending: true });
-    
-    if (pruebasData) {
-      setPruebas(pruebasData);
-    }
-
-    // Citas
-    const { data: citasData } = await supabase
-      .from("citas")
-      .select("*")
-      .eq("estudiante_id", user.id)
-      .order("fecha", { ascending: false })
-      .limit(5);
-
-    if (citasData) {
-      setCitas(citasData);
-    }
-
-    // Emoción
-    const today = new Date().toISOString().split("T")[0];
-    const { data: emotionData } = await supabase
-      .from("registro_emociones")
-      .select("emocion")
-      .eq("estudiante_id", user.id)
-      .eq("fecha", today)
-      .single();
-
-    if (emotionData) {
-      setTodayEmotion(emotionData.emocion);
-    }
+    if (pruebasResult.data) setPruebas(pruebasResult.data);
+    if (citasResult.data) setCitas(citasResult.data);
+    if (emotionResult.data) setTodayEmotion(emotionResult.data.emocion);
 
     setLoading(false);
   }, [supabase, router]);
@@ -296,9 +252,56 @@ export default function EstudianteDashboard() {
   };
 
   if (loading) return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-4">
-      <div className="w-16 h-16 border-4 border-[#3BB4C1] border-t-transparent rounded-full animate-spin"></div>
-      <div className="text-[#3BB4C1] text-lg font-medium animate-pulse">Cargando tu espacio...</div>
+    <div className="min-h-screen bg-gray-50">
+      <nav className="bg-gradient-to-r from-[#3BB4C1] to-[#9B8AC4] p-4 shadow-sm sticky top-0 z-50">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-white/20 backdrop-blur-md rounded-xl flex items-center justify-center">
+              <Brain className="w-6 h-6 text-white" />
+            </div>
+            <span className="text-xl font-bold text-white">MindCare</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="skeleton w-24 h-4 bg-white/30 rounded"></div>
+            <div className="skeleton w-8 h-8 rounded-lg bg-white/20"></div>
+          </div>
+        </div>
+      </nav>
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-6">
+            <div className="bg-white rounded-2xl p-6 shadow-sm">
+              <div className="skeleton h-6 w-48 mb-3"></div>
+              <div className="skeleton h-4 w-64 mb-4"></div>
+              <div className="flex gap-3">
+                {[1,2,3,4,5].map(i => <div key={i} className="skeleton w-12 h-12 rounded-full"></div>)}
+              </div>
+            </div>
+            <div className="bg-white rounded-2xl p-6 shadow-sm">
+              <div className="skeleton h-5 w-32 mb-4"></div>
+              <div className="space-y-3">
+                {[1,2,3].map(i => <div key={i} className="skeleton h-16 w-full rounded-xl"></div>)}
+              </div>
+            </div>
+          </div>
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl p-6 shadow-sm">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="skeleton w-12 h-12 rounded-full"></div>
+                <div>
+                  <div className="skeleton h-4 w-24 mb-2"></div>
+                  <div className="skeleton h-3 w-16"></div>
+                </div>
+              </div>
+              <div className="skeleton h-20 w-full rounded-xl"></div>
+            </div>
+            <div className="bg-white rounded-2xl p-6 shadow-sm">
+              <div className="skeleton h-5 w-24 mb-4"></div>
+              {[1,2].map(i => <div key={i} className="skeleton h-14 w-full rounded-xl mb-2"></div>)}
+            </div>
+          </div>
+        </div>
+      </main>
     </div>
   );
 
