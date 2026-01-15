@@ -190,7 +190,11 @@ const nivelAnsiedadColors: Record<string, string> = {
         return;
       }
 
-      const { data: profileData } = await supabase.from("profiles").select("*").eq("id", user.id).single();
+      const { data: profileData } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .single();
 
       if (profileData) {
         if (profileData.role !== "admin") {
@@ -200,31 +204,59 @@ const nivelAnsiedadColors: Record<string, string> = {
         setProfile(profileData);
       }
 
-      const [usuariosResult, actividadesResult, asignadasResult, pruebasResult, citasResult] = await Promise.all([
-        supabase.from("profiles").select("*").order("created_at", { ascending: false }),
-        supabase.from("actividades").select("*").order("titulo"),
-        supabase.from("actividades_asignadas").select("*, estudiante:estudiante_id(nombres, apellidos), actividad:actividad_id(titulo), psicologo:psicologo_id(nombres, apellidos)").order("fecha_entrega", { ascending: false }),
-        supabase.from("pruebas_asignadas").select("*, estudiante:estudiante_id(nombres, apellidos), psicologo:psicologo_id(nombres, apellidos)").order("created_at", { ascending: false }),
-        supabase.from("citas").select("*, estudiante:estudiante_id(nombres, apellidos), psicologo:psicologo_id(nombres, apellidos)").order("fecha", { ascending: false }),
-      ]);
+      const { data: usuariosData } = await supabase
+        .from("profiles")
+        .select("*")
+        .order("created_at", { ascending: false });
 
-      if (usuariosResult.data) setUsuarios(usuariosResult.data);
-      if (actividadesResult.data) setActividades(actividadesResult.data);
-      
-      if (asignadasResult.data) {
-        const now = new Date();
-        const processedData = asignadasResult.data.map((act: ActividadAsignada) => {
-          const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
-          if (act.estado === "pendiente" && now > deadline) {
-            return { ...act, estado: "vencida" };
-          }
-          return act;
-        });
-        setActividadesAsignadas(processedData);
+      if (usuariosData) {
+        setUsuarios(usuariosData);
       }
 
-      if (pruebasResult.data) setPruebasAsignadas(pruebasResult.data);
-      if (citasResult.data) setCitas(citasResult.data);
+      const { data: actividadesData } = await supabase
+        .from("actividades")
+        .select("*")
+        .order("titulo");
+
+      if (actividadesData) {
+        setActividades(actividadesData);
+      }
+
+      const { data: asignadasData } = await supabase
+        .from("actividades_asignadas")
+        .select("*, estudiante:estudiante_id(nombres, apellidos), actividad:actividad_id(titulo), psicologo:psicologo_id(nombres, apellidos)")
+        .order("fecha_entrega", { ascending: false });
+
+        if (asignadasData) {
+          const now = new Date();
+          const processedData = asignadasData.map((act: ActividadAsignada) => {
+            const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
+            if (act.estado === "pendiente" && now > deadline) {
+              return { ...act, estado: "vencida" };
+            }
+            return act;
+          });
+          setActividadesAsignadas(processedData);
+        }
+
+        const { data: pruebasData } = await supabase
+          .from("pruebas_asignadas")
+          .select("*, estudiante:estudiante_id(nombres, apellidos), psicologo:psicologo_id(nombres, apellidos)")
+          .order("created_at", { ascending: false });
+
+          if (pruebasData) {
+            setPruebasAsignadas(pruebasData);
+          }
+
+          const { data: citasData } = await supabase
+            .from("citas")
+            .select("*, estudiante:estudiante_id(nombres, apellidos), psicologo:psicologo_id(nombres, apellidos)")
+            .order("fecha", { ascending: false });
+
+          if (citasData) {
+            setCitas(citasData);
+          }
+
 
       setLoading(false);
     };
@@ -511,46 +543,8 @@ const nivelAnsiedadColors: Record<string, string> = {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <nav className="bg-gradient-to-r from-[#1a1a2e] to-[#16213e] p-4 shadow-lg">
-          <div className="max-w-7xl mx-auto flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-[#3BB4C1] rounded-xl flex items-center justify-center">
-                <Brain className="w-6 h-6 text-white" />
-              </div>
-              <span className="text-xl font-bold text-white">MindCare</span>
-              <span className="ml-2 px-3 py-1 bg-red-500/20 text-red-400 rounded-full text-sm flex items-center gap-1">
-                <Shield className="w-4 h-4" />
-                Admin
-              </span>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="skeleton w-24 h-4 bg-white/20 rounded"></div>
-              <div className="skeleton w-8 h-8 rounded-lg bg-white/10"></div>
-            </div>
-          </div>
-        </nav>
-        <main className="max-w-7xl mx-auto p-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-            {[1,2,3,4].map(i => (
-              <div key={i} className="bg-white rounded-2xl p-5 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <div className="skeleton w-10 h-10 rounded-xl"></div>
-                  <div className="skeleton h-8 w-12"></div>
-                </div>
-                <div className="skeleton h-4 w-20 mt-2"></div>
-              </div>
-            ))}
-          </div>
-          <div className="bg-white rounded-2xl p-6 shadow-sm">
-            <div className="flex gap-2 mb-6 overflow-x-auto">
-              {[1,2,3,4,5].map(i => <div key={i} className="skeleton h-10 w-28 rounded-lg flex-shrink-0"></div>)}
-            </div>
-            <div className="space-y-3">
-              {[1,2,3,4,5].map(i => <div key={i} className="skeleton h-16 w-full rounded-xl"></div>)}
-            </div>
-          </div>
-        </main>
+      <div className="min-h-screen gradient-bg flex items-center justify-center">
+        <div className="text-white text-xl animate-pulse">Cargando panel de administración...</div>
       </div>
     );
   }

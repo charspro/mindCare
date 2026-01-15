@@ -77,59 +77,64 @@ function AuthContent() {
 
   const supabase = createClient();
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
+    const handleLogin = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setLoading(true);
 
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: loginForm.email,
-      password: loginForm.password,
-    });
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: loginForm.email,
+        password: loginForm.password,
+      });
 
-    if (error) {
-      if (error.message.includes("Email not confirmed")) {
-        toast.error("Correo no verificado. Por favor revisa tu bandeja de entrada.");
-        setNeedsVerification(true);
-      } else if (error.message.includes("Invalid login credentials")) {
-        toast.error("Usuario no existente o contraseña incorrecta.");
-      } else {
-        toast.error("Error: " + error.message);
+      if (error) {
+        if (error.message.includes("Email not confirmed")) {
+          toast.error("Correo no verificado. Por favor revisa tu bandeja de entrada.");
+          setNeedsVerification(true);
+        } else if (error.message.includes("Invalid login credentials")) {
+          toast.error("Usuario no existente o contraseña incorrecta.");
+        } else {
+          toast.error("Error: " + error.message);
+        }
+        setLoading(false);
+        return;
+      }
+
+      if (data.user) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("role, test_inicial_completado, psicologo_asignado_id, is_verified")
+          .eq("id", data.user.id)
+          .single();
+
+        if (profile) {
+          let targetRoute = "/auth";
+          
+          if (profile.role === "admin") {
+            targetRoute = "/admin";
+          } else if (profile.role === "psicologo") {
+            targetRoute = "/psicologo";
+          } else if (profile.role === "estudiante") {
+            if (!profile.psicologo_asignado_id) {
+              targetRoute = "/estudiante/seleccionar-psicologo";
+            } else if (!profile.test_inicial_completado) {
+              targetRoute = "/estudiante/test-inicial";
+            } else {
+              targetRoute = "/estudiante";
+            }
+          }
+
+          router.prefetch(targetRoute);
+          
+          if (!profile.is_verified) {
+            supabase.from("profiles").update({ is_verified: true }).eq("id", data.user.id);
+          }
+
+          toast.success("¡Bienvenido de nuevo!");
+          router.push(targetRoute);
+        }
       }
       setLoading(false);
-      return;
-    }
-
-    if (data.user) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role, test_inicial_completado, psicologo_asignado_id, is_verified")
-        .eq("id", data.user.id)
-        .single();
-
-      if (profile) {
-        // Actualizar estado de verificación si es necesario
-        if (!profile.is_verified) {
-          await supabase.from("profiles").update({ is_verified: true }).eq("id", data.user.id);
-        }
-
-        if (profile.role === "admin") {
-          router.push("/admin");
-        } else if (profile.role === "psicologo") {
-          router.push("/psicologo");
-        } else if (profile.role === "estudiante") {
-          if (!profile.psicologo_asignado_id) {
-            router.push("/estudiante/seleccionar-psicologo");
-          } else if (!profile.test_inicial_completado) {
-            router.push("/estudiante/test-inicial");
-          } else {
-            router.push("/estudiante");
-          }
-        }
-        toast.success("¡Bienvenido de nuevo!");
-      }
-    }
-    setLoading(false);
-  };
+    };
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
