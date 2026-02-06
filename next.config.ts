@@ -17,7 +17,9 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  outputFileTracingRoot: path.resolve(__dirname, '../../'),
+  // Set outputFileTracingRoot to the project root to avoid resolving
+  // paths outside the repository which can confuse Vercel's build step.
+  outputFileTracingRoot: path.resolve(__dirname),
   typescript: {
     ignoreBuildErrors: true,
   },

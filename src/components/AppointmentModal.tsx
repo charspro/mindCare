@@ -14,6 +14,7 @@ interface AppointmentModalProps {
 export function AppointmentModal({ psicologoId, onClose, onSuccess }: AppointmentModalProps) {
   const [fecha, setFecha] = useState("");
   const [hora, setHora] = useState("");
+  const [modalidad, setModalidad] = useState("presencial");
   const [loading, setLoading] = useState(false);
   const supabase = createClient();
 
@@ -29,6 +30,7 @@ export function AppointmentModal({ psicologoId, onClose, onSuccess }: Appointmen
       psicologo_id: psicologoId,
       fecha,
       hora,
+      modalidad,
       estado: "pendiente"
     });
 
@@ -81,6 +83,16 @@ export function AppointmentModal({ psicologoId, onClose, onSuccess }: Appointmen
               onChange={(e) => setHora(e.target.value)}
               className="w-full p-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-[#3BB4C1] outline-none transition-all"
             />
+          </div>
+
+          <div>
+            <label className="text-sm font-medium text-gray-700">Modalidad</label>
+            <div className="flex items-center gap-3 mt-2">
+              <label className="inline-flex items-center gap-2"><input type="radio" name="modalidad" value="presencial" checked={modalidad === 'presencial'} onChange={() => setModalidad('presencial')} /> <span>Presencial</span></label>
+              <label className="inline-flex items-center gap-2"><input type="radio" name="modalidad" value="virtual" checked={modalidad === 'virtual'} onChange={() => setModalidad('virtual')} /> <span>Virtual</span></label>
+              <label className="inline-flex items-center gap-2"><input type="radio" name="modalidad" value="hibrida" checked={modalidad === 'hibrida'} onChange={() => setModalidad('hibrida')} /> <span>Híbrida</span></label>
+            </div>
+            <p className="text-xs text-gray-400 italic mt-2">Solo solicita modalidad; si el psicólogo acepta modalidad virtual, él/ella proporcionará el enlace de videollamada.</p>
           </div>
 
           <p className="text-xs text-gray-500 italic">

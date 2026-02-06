@@ -24,6 +24,8 @@ import {
 } from "lucide-react";
 import { AppointmentModal } from "@/components/AppointmentModal";
 import { ActivityPlayer } from "@/components/ActivityPlayer";
+import ActivityRenderer from "@/components/ActivityRenderer";
+import NotificationsBell from "@/components/NotificationsBell";
 
 interface Profile {
   id: string;
@@ -123,6 +125,7 @@ export default function EstudianteDashboard() {
   const [psicologo, setPsicologo] = useState<Psicologo | null>(null);
   const [estudios, setEstudios] = useState<Estudio[]>([]);
   const [actividades, setActividades] = useState<Actividad[]>([]);
+  const [filtroActividades, setFiltroActividades] = useState<"todas" | "pendiente" | "realizadas">("todas");
   const [pruebas, setPruebas] = useState<PruebaAsignada[]>([]);
   const [citas, setCitas] = useState<Cita[]>([]);
   const [todayEmotion, setTodayEmotion] = useState<string | null>(null);
@@ -144,59 +147,40 @@ export default function EstudianteDashboard() {
       return;
     }
 
-    const today = new Date().toISOString().split("T")[0];
+    const { data: profileData } = await supabase
+      .from("profiles")
+      .select("*, psicologo:psicologo_asignado_id(id, nombres, apellidos, especialidad)")
+      .eq("id", user.id)
+      .single();
 
-    const [profileResult, actividadesResult, pruebasResult, citasResult, emotionResult] = await Promise.all([
-      supabase
-        .from("profiles")
-        .select("*, psicologo:psicologo_asignado_id(id, nombres, apellidos, especialidad)")
-        .eq("id", user.id)
-        .single(),
-      supabase
-        .from("actividades_asignadas")
-        .select("*, actividad:actividad_id(titulo, descripcion, tipo_recurso, url_recurso, instrucciones)")
-        .eq("estudiante_id", user.id)
-        .order("fecha_entrega", { ascending: true }),
-      supabase
-        .from("pruebas_asignadas")
-        .select("*")
-        .eq("estudiante_id", user.id)
-        .eq("completada", false)
-        .order("fecha_fin", { ascending: true }),
-      supabase
-        .from("citas")
-        .select("*")
-        .eq("estudiante_id", user.id)
-        .order("fecha", { ascending: false })
-        .limit(5),
-      supabase
-        .from("registro_emociones")
-        .select("emocion")
-        .eq("estudiante_id", user.id)
-        .eq("fecha", today)
-        .single()
-    ]);
+      if (profileData) {
+        setProfile(profileData);
+        setPsicologo(profileData.psicologo);
 
-    if (profileResult.data) {
-      setProfile(profileResult.data);
-      setPsicologo(profileResult.data.psicologo);
-
-      if (profileResult.data.psicologo) {
-        const { data: estudiosData } = await supabase
-          .from("estudios_psicologo")
-          .select("*")
-          .eq("psicologo_id", profileResult.data.psicologo.id)
-          .order("created_at", { ascending: false });
-        
-        if (estudiosData) {
-          setEstudios(estudiosData);
+        if (profileData.psicologo) {
+          const { data: estudiosData } = await supabase
+            .from("estudios_psicologo")
+            .select("*")
+            .eq("psicologo_id", profileData.psicologo.id)
+            .order("created_at", { ascending: false });
+          
+          if (estudiosData) {
+            setEstudios(estudiosData);
+          }
         }
       }
-    }
 
-    if (actividadesResult.data) {
+
+    // Tareas
+    const { data: actividadesData } = await supabase
+      .from("actividades_asignadas")
+      .select("*, actividad:actividad_id(titulo, descripcion, tipo, tipo_recurso, url_recurso, instrucciones)")
+      .eq("estudiante_id", user.id)
+      .order("fecha_entrega", { ascending: true });
+
+    if (actividadesData) {
       const now = new Date();
-      const processedActividades = actividadesResult.data.map((act: Actividad) => {
+      const processedActividades = actividadesData.map((act: Actividad) => {
         const deadline = new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`);
         if (act.estado === "pendiente" && now > deadline) {
           return { ...act, estado: act.permitir_retrasada ? "pendiente" : "vencida" };
@@ -206,16 +190,41 @@ export default function EstudianteDashboard() {
       setActividades(processedActividades);
     }
 
-    if (pruebasResult.data) {
-      setPruebas(pruebasResult.data);
+    // Pruebas
+    const { data: pruebasData } = await supabase
+      .from("pruebas_asignadas")
+      .select("*")
+      .eq("estudiante_id", user.id)
+      .eq("completada", false)
+      .order("fecha_fin", { ascending: true });
+    
+    if (pruebasData) {
+      setPruebas(pruebasData);
     }
 
-    if (citasResult.data) {
-      setCitas(citasResult.data);
+    // Citas
+    const { data: citasData } = await supabase
+      .from("citas")
+      .select("*")
+      .eq("estudiante_id", user.id)
+      .order("fecha", { ascending: false })
+      .limit(5);
+
+    if (citasData) {
+      setCitas(citasData);
     }
 
-    if (emotionResult.data) {
-      setTodayEmotion(emotionResult.data.emocion);
+    // Emoción
+    const today = new Date().toISOString().split("T")[0];
+    const { data: emotionData } = await supabase
+      .from("registro_emociones")
+      .select("emocion")
+      .eq("estudiante_id", user.id)
+      .eq("fecha", today)
+      .single();
+
+    if (emotionData) {
+      setTodayEmotion(emotionData.emocion);
     }
 
     setLoading(false);
@@ -311,6 +320,7 @@ export default function EstudianteDashboard() {
               <p className="font-semibold text-sm leading-none">{profile?.nombres} {profile?.apellidos}</p>
               <p className="text-[11px] text-white/80 mt-1 uppercase tracking-wider">{profile?.codigo_generado}</p>
             </div>
+            <NotificationsBell userId={profile?.id} />
             <button onClick={handleLogout} className="p-2.5 bg-white/10 rounded-xl hover:bg-white/20 transition-all text-white">
               <LogOut className="w-5 h-5" />
             </button>
@@ -365,30 +375,92 @@ export default function EstudianteDashboard() {
         <div className="grid lg:grid-cols-2 gap-8">
           <div className="space-y-8">
             <div className="bg-white rounded-3xl p-8 border border-slate-100 shadow-sm flex flex-col">
-              <h2 className="text-2xl font-bold text-slate-800 mb-8 flex items-center gap-3">
-                <ClipboardList className="w-6 h-6 text-[#9B8AC4]" /> Mis Actividades
-              </h2>
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-3">
+                  <ClipboardList className="w-6 h-6 text-[#9B8AC4]" /> Mis Actividades
+                </h2>
+                <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl">
+                  <button
+                    onClick={() => setFiltroActividades("todas")}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase transition-all ${
+                      filtroActividades === "todas"
+                        ? "bg-[#3BB4C1] text-white shadow-lg shadow-[#3BB4C1]/30"
+                        : "text-slate-600 hover:text-slate-800"
+                    }`}
+                  >
+                    Todas
+                  </button>
+                  <button
+                    onClick={() => setFiltroActividades("pendiente")}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase transition-all ${
+                      filtroActividades === "pendiente"
+                        ? "bg-yellow-500 text-white shadow-lg shadow-yellow-500/30"
+                        : "text-slate-600 hover:text-slate-800"
+                    }`}
+                  >
+                    Pendientes
+                  </button>
+                  <button
+                    onClick={() => setFiltroActividades("realizadas")}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase transition-all ${
+                      filtroActividades === "realizadas"
+                        ? "bg-green-500 text-white shadow-lg shadow-green-500/30"
+                        : "text-slate-600 hover:text-slate-800"
+                    }`}
+                  >
+                    Realizadas
+                  </button>
+                </div>
+              </div>
               <div className="space-y-4">
-                {actividades.map((act) => (
-                  <div key={act.id} onClick={() => act.estado === "pendiente" && setActiveActivity(act)} className={`group p-6 rounded-2xl border-2 transition-all flex items-center justify-between gap-4 ${act.estado === "vencida" ? "border-red-100 bg-red-50/50 cursor-not-allowed" : act.estado === "completada" ? "opacity-60 bg-slate-50 border-transparent" : "border-slate-50 hover:border-teal-100 cursor-pointer"}`}>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <h3 className={`text-lg font-bold ${act.estado === "vencida" ? "text-red-700" : "text-slate-800"}`}>{act.actividad?.titulo}</h3>
-                        {act.estado === "pendiente" && new Date() > new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`) && (
-                          <span className="px-2 py-0.5 bg-red-100 text-red-600 rounded text-[10px] font-black uppercase">Atrasada</span>
-                        )}
+                {actividades
+                  .filter((act) => {
+                    if (filtroActividades === "pendiente") {
+                      return act.estado === "pendiente" || act.estado === "vencida";
+                    }
+                    if (filtroActividades === "realizadas") {
+                      return act.estado === "completada";
+                    }
+                    return true;
+                  })
+                  .map((act) => {
+                    const isGame = act.actividad?.tipo === "juego_respiracion" || act.actividad?.tipo === "juego_clasificacion";
+                    return (
+                      <div key={act.id} onClick={() => act.estado === "pendiente" && (isGame ? router.push(`/estudiante/actividades/${act.id}`) : setActiveActivity(act))} className={`group p-6 rounded-2xl border-2 transition-all flex items-center justify-between gap-4 ${act.estado === "vencida" ? "border-red-100 bg-red-50/50 cursor-not-allowed" : act.estado === "completada" ? "opacity-60 bg-slate-50 border-transparent" : "border-slate-50 hover:border-teal-100 cursor-pointer"}`}>
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            <h3 className={`text-lg font-bold ${act.estado === "vencida" ? "text-red-700" : "text-slate-800"}`}>{act.actividad?.titulo}</h3>
+                            {act.estado === "pendiente" && new Date() > new Date(`${act.fecha_entrega}T${act.hora_entrega || "23:59:00"}`) && (
+                              <span className="px-2 py-0.5 bg-red-100 text-red-600 rounded text-[10px] font-black uppercase">Atrasada</span>
+                            )}
+                          </div>
+                          <p className="text-sm text-slate-500">{act.actividad?.descripcion}</p>
+                          <div className="flex items-center gap-2 mt-4 text-xs font-bold uppercase tracking-wider text-slate-400">
+                            <Calendar className="w-3.5 h-3.5" />
+                            <span>Vence: {act.fecha_entrega} {act.hora_entrega?.slice(0, 5)}</span>
+                          </div>
+                        </div>
+                        <span className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase ${act.estado === "completada" ? "bg-green-100 text-green-600" : act.estado === "vencida" ? "bg-red-100 text-red-600" : "bg-blue-100 text-blue-600"}`}>
+                          {act.estado === "vencida" ? "NO REALIZADA" : act.estado}
+                        </span>
                       </div>
-                      <p className="text-sm text-slate-500">{act.actividad?.descripcion}</p>
-                      <div className="flex items-center gap-2 mt-4 text-xs font-bold uppercase tracking-wider text-slate-400">
-                        <Calendar className="w-3.5 h-3.5" />
-                        <span>Vence: {act.fecha_entrega} {act.hora_entrega?.slice(0, 5)}</span>
-                      </div>
-                    </div>
-                    <span className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase ${act.estado === "completada" ? "bg-green-100 text-green-600" : act.estado === "vencida" ? "bg-red-100 text-red-600" : "bg-blue-100 text-blue-600"}`}>
-                      {act.estado === "vencida" ? "NO REALIZADA" : act.estado}
-                    </span>
+                    );
+                  })}
+                {actividades.filter((act) => {
+                  if (filtroActividades === "pendiente") {
+                    return act.estado === "pendiente" || act.estado === "vencida";
+                  }
+                  if (filtroActividades === "realizadas") {
+                    return act.estado === "completada";
+                  }
+                  return true;
+                }).length === 0 && (
+                  <div className="text-center py-8 text-slate-400 italic">
+                    {filtroActividades === "pendiente" && "No hay actividades pendientes. ¡Vaya, lo completaste todo!"}
+                    {filtroActividades === "realizadas" && "Aún no has completado actividades."}
+                    {filtroActividades === "todas" && "No hay actividades asignadas."}
                   </div>
-                ))}
+                )}
               </div>
             </div>
 
@@ -515,18 +587,22 @@ export default function EstudianteDashboard() {
 
       {showAppointmentModal && psicologo && <AppointmentModal psicologoId={psicologo.id} onClose={() => setShowAppointmentModal(false)} onSuccess={fetchData} />}
       {activeActivity && (
-        <ActivityPlayer
-          titulo={activeActivity.actividad.titulo}
-          descripcion={activeActivity.actividad.descripcion}
-          instrucciones={activeActivity.actividad.instrucciones || activeActivity.descripcion_personalizada}
-          tipo_recurso={activeActivity.actividad.tipo_recurso}
-          url_recurso={activeActivity.actividad.url_recurso}
-          requiere_archivo={activeActivity.requiere_archivo}
-          tipos_archivo={activeActivity.tipos_archivo}
-          permitir_multiples_archivos={activeActivity.permitir_multiples_archivos}
-          onClose={() => setActiveActivity(null)}
-          onFinish={handleActivityFinish}
-        />
+        (activeActivity.actividad?.tipo === "juego_respiracion" || activeActivity.actividad?.tipo === "juego_clasificacion") ? (
+          <ActivityRenderer actividad={activeActivity.actividad} asignacion={activeActivity} />
+        ) : (
+          <ActivityPlayer
+            titulo={activeActivity.actividad.titulo}
+            descripcion={activeActivity.actividad.descripcion}
+            instrucciones={activeActivity.actividad.instrucciones || activeActivity.descripcion_personalizada}
+            tipo_recurso={activeActivity.actividad.tipo_recurso}
+            url_recurso={activeActivity.actividad.url_recurso}
+            requiere_archivo={activeActivity.requiere_archivo}
+            tipos_archivo={activeActivity.tipos_archivo}
+            permitir_multiples_archivos={activeActivity.permitir_multiples_archivos}
+            onClose={() => setActiveActivity(null)}
+            onFinish={handleActivityFinish}
+          />
+        )
       )}
     </div>
   );

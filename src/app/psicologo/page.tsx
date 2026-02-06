@@ -32,6 +32,12 @@ import {
   Clock,
   History,
 } from "lucide-react";
+import { PsicologoPanels } from "@/components/PsicologoPanels";
+import { PsicologoCalendar } from "@/components/PsicologoCalendar";
+import { StudentDetailPanel } from "@/components/StudentDetailPanel";
+import { EnhancedAppointmentModal } from "@/components/EnhancedAppointmentModal";
+import NotificationsBell from "@/components/NotificationsBell";
+import { calculateRiskLevel } from "@/lib/psicologo-utils";
 
 interface Profile {
   id: string;
@@ -196,7 +202,7 @@ export default function PsicologoDashboard() {
   const [pruebasAsignadas, setPruebasAsignadas] = useState<PruebaAsignada[]>([]);
   const [estudios, setEstudios] = useState<Estudio[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"estudiantes" | "actividades" | "asignadas" | "citas" | "pruebas" | "perfil">("estudiantes");
+  const [activeTab, setActiveTab] = useState<"dashboard" | "estudiantes" | "actividades" | "asignadas" | "citas" | "pruebas" | "perfil">("dashboard");
   const [selectedEstudiante, setSelectedEstudiante] = useState<Estudiante | null>(null);
   const [citas, setCitas] = useState<Cita[]>([]);
   const [showAssignModal, setShowAssignModal] = useState(false);
@@ -206,6 +212,10 @@ export default function PsicologoDashboard() {
   const [showTestModal, setShowTestModal] = useState(false);
   const [showCitaActionModal, setShowCitaActionModal] = useState(false);
   const [showEstudioModal, setShowEstudioModal] = useState(false);
+  const [showStudentDetailPanel, setShowStudentDetailPanel] = useState(false);
+  const [showEnhancedCitaModal, setShowEnhancedCitaModal] = useState(false);
+  const [dashboardMetrics, setDashboardMetrics] = useState<any>(null);
+  const [metricsLoading, setMetricsLoading] = useState(false);
   const [selectedCita, setSelectedCita] = useState<Cita | null>(null);
   const [selectedActividadAsignada, setSelectedActividadAsignada] = useState<ActividadAsignada | null>(null);
   const [selectedPruebaAsignada, setSelectedPruebaAsignada] = useState<PruebaAsignada | null>(null);
@@ -327,6 +337,8 @@ export default function PsicologoDashboard() {
   });
 
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [actividadDetalles, setActividadDetalles] = useState<any>(null);
+  const [loadingDetalles, setLoadingDetalles] = useState(false);
 
   const [assignForm, setAssignForm] = useState({
     actividad_id: "",
@@ -435,12 +447,44 @@ export default function PsicologoDashboard() {
       setCitas(citasData);
     }
 
+    // Cargar métricas del dashboard
+    await loadDashboardMetrics(user.id);
+
     setLoading(false);
   };
 
   useEffect(() => {
     fetchData();
   }, []);
+
+  const loadDashboardMetrics = async (psicologoId: string) => {
+    try {
+      setMetricsLoading(true);
+      const response = await fetch(`/api/psicologo/dashboard-metrics`);
+      if (response.ok) {
+        const data = await response.json();
+        setDashboardMetrics(data);
+      }
+    } catch (error) {
+      console.error("Error loading dashboard metrics:", error);
+    } finally {
+      setMetricsLoading(false);
+    }
+  };
+
+  const loadActividadDetalles = async (asignacionId: string) => {
+    setLoadingDetalles(true);
+    try {
+      const response = await fetch(`/api/actividades/details?asignacion_id=${asignacionId}`);
+      if (response.ok) {
+        const data = await response.json();
+        setActividadDetalles(data);
+      }
+    } catch (error) {
+      console.error("Error loading activity details:", error);
+    }
+    setLoadingDetalles(false);
+  };
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -450,6 +494,11 @@ export default function PsicologoDashboard() {
   const handleCitaAction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCita) return;
+    // Validaciones según estado elegido
+    if ((citaActionForm.estado === "aceptada" || citaActionForm.estado === "reprogramada") && (!citaActionForm.fecha || !citaActionForm.hora)) {
+      toast.error("Debe especificar fecha y hora para aceptar o reprogramar la cita");
+      return;
+    }
 
     const { error } = await supabase
       .from("citas")
@@ -457,7 +506,7 @@ export default function PsicologoDashboard() {
         estado: citaActionForm.estado,
         observacion_psicologo: citaActionForm.observacion,
         zoom_url: citaActionForm.zoom_url,
-        calificacion: citaActionForm.calificacion,
+        calificacion: citaActionForm.estado === "completada" ? citaActionForm.calificacion : selectedCita.calificacion,
         fecha: (citaActionForm.estado === "aceptada" || citaActionForm.estado === "reprogramada") && citaActionForm.fecha ? citaActionForm.fecha : selectedCita.fecha,
         hora: (citaActionForm.estado === "aceptada" || citaActionForm.estado === "reprogramada") && citaActionForm.hora ? citaActionForm.hora : selectedCita.hora,
         fecha_sugerida: citaActionForm.estado === "reprogramada" ? citaActionForm.fecha_sugerida : null,
@@ -468,6 +517,23 @@ export default function PsicologoDashboard() {
     if (error) {
       toast.error("Error al actualizar la cita");
       return;
+    }
+
+    // Crear notificación para el estudiante sobre el cambio de estado de la cita
+    try {
+      await supabase.from("notifications").insert({
+        user_id: selectedCita.estudiante_id,
+        actor_id: profile?.id,
+        type: "cita_actualizada",
+        title: `Cita ${citaActionForm.estado}`,
+        message: citaActionForm.estado === "aceptada" ? "Tu cita ha sido aceptada por el psicólogo." : `La cita fue actualizada: ${citaActionForm.estado}`,
+        metadata: { cita_id: selectedCita.id, estado: citaActionForm.estado, zoom_url: citaActionForm.zoom_url || null },
+        is_read: false,
+        related_table: "citas",
+        related_id: selectedCita.id?.toString?.() || null
+      });
+    } catch (notifErr) {
+      console.warn("No se pudo crear notificación de cita:", notifErr);
     }
 
     toast.success("Cita actualizada correctamente");
@@ -600,30 +666,91 @@ export default function PsicologoDashboard() {
 
   const handleAssignActivity = async (e: React.FormEvent) => {
     e.preventDefault();
-    const { error } = await supabase.from("actividades_asignadas").insert({
-      actividad_id: assignForm.actividad_id,
-      estudiante_id: assignForm.estudiante_id,
-      psicologo_id: profile?.id,
-      fecha_inicio: assignForm.fecha_inicio || new Date().toISOString().split("T")[0],
-      hora_inicio: assignForm.hora_inicio || null,
-      fecha_entrega: assignForm.fecha_entrega,
-      hora_entrega: assignForm.hora_entrega || "23:59:00",
-      descripcion_personalizada: assignForm.descripcion_personalizada,
-      permitir_retrasada: assignForm.permitir_retrasada,
-      requiere_archivo: assignForm.requiere_archivo,
-      tipos_archivo: assignForm.tipos_archivo || null,
-      permitir_multiples_archivos: assignForm.permitir_multiples_archivos,
-      estado: "pendiente"
-    });
 
-    if (error) {
-      console.error("Error Supabase:", error);
-      toast.error("Error al asignar actividad: " + error.message);
-      return;
+    if (selectedActividadAsignada) {
+      // MODO EDICIÓN
+      const { error } = await supabase
+        .from("actividades_asignadas")
+        .update({
+          fecha_inicio: assignForm.fecha_inicio || new Date().toISOString().split("T")[0],
+          hora_inicio: assignForm.hora_inicio || null,
+          fecha_entrega: assignForm.fecha_entrega,
+          hora_entrega: assignForm.hora_entrega || "23:59:00",
+          descripcion_personalizada: assignForm.descripcion_personalizada,
+          permitir_retrasada: assignForm.permitir_retrasada,
+        })
+        .eq("id", selectedActividadAsignada.id)
+        .eq("psicologo_id", profile?.id);
+
+      if (error) {
+        toast.error("Error al actualizar actividad: " + error.message);
+        return;
+      }
+
+      toast.success("Actividad actualizada exitosamente");
+    } else {
+      // MODO CREACIÓN
+      const { data: newAsign, error } = await supabase
+        .from("actividades_asignadas")
+        .insert({
+          actividad_id: assignForm.actividad_id,
+          estudiante_id: assignForm.estudiante_id,
+          psicologo_id: profile?.id,
+          fecha_inicio: assignForm.fecha_inicio || new Date().toISOString().split("T")[0],
+          hora_inicio: assignForm.hora_inicio || null,
+          fecha_entrega: assignForm.fecha_entrega,
+          hora_entrega: assignForm.hora_entrega || "23:59:00",
+          descripcion_personalizada: assignForm.descripcion_personalizada,
+          permitir_retrasada: assignForm.permitir_retrasada,
+          requiere_archivo: assignForm.requiere_archivo,
+          tipos_archivo: assignForm.tipos_archivo || null,
+          permitir_multiples_archivos: assignForm.permitir_multiples_archivos,
+          estado: "pendiente"
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error("Error Supabase:", error);
+        toast.error("Error al asignar actividad: " + error.message);
+        return;
+      }
+
+      // Crear notificación para el estudiante
+      try {
+        await supabase.from("notifications").insert({
+          user_id: assignForm.estudiante_id,
+          actor_id: profile?.id,
+          type: "actividad_asignada",
+          title: "Nueva actividad asignada",
+          message: "Se te ha asignado una nueva actividad.",
+          metadata: { actividad_id: assignForm.actividad_id, actividad_asignada_id: (newAsign as any)?.id },
+          is_read: false,
+          related_table: "actividades_asignadas",
+          related_id: (newAsign as any)?.id?.toString?.() || null
+        });
+      } catch (notifErr) {
+        console.warn("No se pudo crear notificación:", notifErr);
+      }
+
+      toast.success("Actividad asignada exitosamente");
     }
 
-    toast.success("Actividad asignada exitosamente");
     setShowAssignModal(false);
+    setSelectedActividadAsignada(null);
+    setAssignForm({
+      estudiante_id: "",
+      actividad_id: "",
+      fecha_inicio: "",
+      hora_inicio: "",
+      fecha_entrega: "",
+      hora_entrega: "23:59:00",
+      descripcion_personalizada: "",
+      permitir_retrasada: false,
+      requiere_archivo: false,
+      tipos_archivo: "",
+      permitir_multiples_archivos: false,
+    });
     fetchData();
   };
 
@@ -649,6 +776,42 @@ export default function PsicologoDashboard() {
     toast.success("Actividad evaluada exitosamente");
     setShowEvaluateModal(false);
     fetchData();
+  };
+
+  const handleDeleteAsignacion = async (id: string) => {
+    if (!confirm("¿Estás seguro de eliminar esta asignación?")) return;
+
+    const { error } = await supabase
+      .from("actividades_asignadas")
+      .delete()
+      .eq("id", id)
+      .eq("psicologo_id", profile?.id);
+
+    if (error) {
+      toast.error("Error al eliminar asignación");
+      return;
+    }
+
+    toast.success("Asignación eliminada");
+    fetchData();
+  };
+
+  const handleEditAsignacion = (asignacion: ActividadAsignada) => {
+    setAssignForm({
+      estudiante_id: asignacion.estudiante_id || "",
+      actividad_id: asignacion.actividad_id || "",
+      fecha_inicio: asignacion.fecha_inicio || "",
+      hora_inicio: asignacion.hora_inicio || "",
+      fecha_entrega: asignacion.fecha_entrega,
+      hora_entrega: asignacion.hora_entrega || "23:59:00",
+      descripcion_personalizada: asignacion.descripcion_personalizada || "",
+      permitir_retrasada: asignacion.permitir_retrasada,
+      requiere_archivo: false,
+      tipos_archivo: "",
+      permitir_multiples_archivos: false,
+    });
+    setSelectedActividadAsignada(asignacion);
+    setShowAssignModal(true);
   };
 
   const handleEvaluatePrueba = async (e: React.FormEvent) => {
@@ -883,6 +1046,7 @@ export default function PsicologoDashboard() {
               <p className="font-semibold">{profile?.nombres} {profile?.apellidos}</p>
               <p className="text-sm text-white/70">{profile?.codigo_generado}</p>
             </div>
+            <NotificationsBell userId={profile?.id} />
             <button onClick={handleLogout} className="p-2 bg-white/20 rounded-lg hover:bg-white/30 transition-colors">
               <LogOut className="w-5 h-5 text-white" />
             </button>
@@ -900,6 +1064,7 @@ export default function PsicologoDashboard() {
 
         <div className="bg-white rounded-2xl card-shadow overflow-hidden">
           <div className="flex border-b overflow-x-auto">
+            <TabButton active={activeTab === "dashboard"} onClick={() => setActiveTab("dashboard")} icon={<TrendingUp className="w-4 h-4" />} label="Dashboard" />
             <TabButton active={activeTab === "estudiantes"} onClick={() => setActiveTab("estudiantes")} icon={<Users className="w-4 h-4" />} label="Estudiantes" />
             <TabButton active={activeTab === "actividades"} onClick={() => setActiveTab("actividades")} icon={<ClipboardList className="w-4 h-4" />} label="Catálogo" />
             <TabButton active={activeTab === "asignadas"} onClick={() => setActiveTab("asignadas")} icon={<Calendar className="w-4 h-4" />} label="Tareas Asig." />
@@ -909,6 +1074,129 @@ export default function PsicologoDashboard() {
           </div>
 
           <div className="p-6">
+            {activeTab === "dashboard" && (
+              <div className="space-y-6 max-h-[80vh] overflow-y-auto pr-2 custom-scrollbar">
+                {/* Métricas Principales */}
+                {metricsLoading ? (
+                  <div className="flex items-center justify-center py-20">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#3BB4C1]"></div>
+                  </div>
+                ) : dashboardMetrics ? (
+                  <>
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                      <div className="p-6 bg-gradient-to-br from-blue-50 to-blue-100 rounded-3xl border border-blue-200 shadow-lg">
+                        <p className="text-sm font-bold text-blue-600 uppercase mb-2">Total de Estudiantes</p>
+                        <p className="text-4xl font-black text-blue-700">{dashboardMetrics.totalEstudiantes}</p>
+                        <p className="text-xs text-blue-500 mt-2 font-semibold">Bajo tu supervisión</p>
+                      </div>
+                      <div className="p-6 bg-gradient-to-br from-green-50 to-green-100 rounded-3xl border border-green-200 shadow-lg">
+                        <p className="text-sm font-bold text-green-600 uppercase mb-2">Tareas Completadas</p>
+                        <p className="text-4xl font-black text-green-700">{dashboardMetrics.tareasCompletadas}</p>
+                        <p className="text-xs text-green-500 mt-2 font-semibold">{dashboardMetrics.tareasPendientes} pendientes</p>
+                      </div>
+                      <div className="p-6 bg-gradient-to-br from-purple-50 to-purple-100 rounded-3xl border border-purple-200 shadow-lg">
+                        <p className="text-sm font-bold text-purple-600 uppercase mb-2">Pruebas Completadas</p>
+                        <p className="text-4xl font-black text-purple-700">{dashboardMetrics.pruebasCompletadas}</p>
+                        <p className="text-xs text-purple-500 mt-2 font-semibold">{dashboardMetrics.pruebasPendientes} pendientes</p>
+                      </div>
+                      <div className="p-6 bg-gradient-to-br from-orange-50 to-orange-100 rounded-3xl border border-orange-200 shadow-lg">
+                        <p className="text-sm font-bold text-orange-600 uppercase mb-2">Citas Gestionadas</p>
+                        <p className="text-4xl font-black text-orange-700">{dashboardMetrics.citasAceptadas}</p>
+                        <p className="text-xs text-orange-500 mt-2 font-semibold">{dashboardMetrics.citasPendientes} por aceptar</p>
+                      </div>
+                    </div>
+
+                    {/* Panel de Alto Riesgo */}
+                    {dashboardMetrics.estudiantesAltoRiesgo && dashboardMetrics.estudiantesAltoRiesgo.length > 0 && (
+                      <div className="p-6 bg-red-50 border-2 border-red-200 rounded-3xl shadow-xl">
+                        <h3 className="text-lg font-black text-red-700 mb-4 flex items-center gap-2">
+                          <AlertCircle className="w-6 h-6" /> Estudiantes en Alto Riesgo ({dashboardMetrics.estudiantesAltoRiesgo.length})
+                        </h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {dashboardMetrics.estudiantesAltoRiesgo.map((est: any) => (
+                            <div key={est.id} className="p-4 bg-white rounded-2xl border border-red-100 flex items-center justify-between">
+                              <div>
+                                <p className="font-bold text-slate-800">{est.nombres} {est.apellidos}</p>
+                                <p className="text-sm text-red-600 font-semibold">{est.razon_riesgo}</p>
+                              </div>
+                              <button
+                                onClick={() => setSelectedEstudiante(est)}
+                                className="px-3 py-1.5 bg-red-600 text-white rounded-lg text-xs font-bold hover:bg-red-700"
+                              >
+                                Intervenir
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Calendario de Citas */}
+                    <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-lg">
+                      <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                        <Calendar className="w-5 h-5 text-[#3BB4C1]" /> Calendario de Citas
+                      </h3>
+                      <PsicologoCalendar 
+                        citas={citas.map((c: any) => ({
+                          id: c.id,
+                          fecha: c.fecha,
+                          hora: c.hora,
+                          estudiante: `${c.estudiante?.nombres} ${c.estudiante?.apellidos}`,
+                          estado: c.estado,
+                          lugar: c.lugar || "Por definir",
+                          observaciones: c.observacion_psicologo || ""
+                        }))}
+                        onCitaClick={(cita) => {
+                          const fullCita = citas.find(c => c.id === cita.id);
+                          if (fullCita) {
+                            setSelectedCita(fullCita);
+                            setShowEnhancedCitaModal(true);
+                          }
+                        }}
+                      />
+                    </div>
+
+                    {/* Gráfico de Evolución Promedio */}
+                    {dashboardMetrics.chartData && dashboardMetrics.chartData.length > 0 && (
+                      <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-lg">
+                        <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                          <TrendingUp className="w-5 h-5 text-[#3BB4C1]" /> Evolución Promedio de Estudiantes
+                        </h3>
+                        <div className="h-64 w-full">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <LineChart data={dashboardMetrics.chartData}>
+                              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                              <XAxis dataKey="mes" fontSize={12} />
+                              <YAxis fontSize={12} domain={[0, 100]} />
+                              <Tooltip 
+                                contentStyle={{ backgroundColor: "#fff", border: "1px solid #E2E8F0", borderRadius: "12px" }}
+                              />
+                              <Legend />
+                              <Line 
+                                type="monotone" 
+                                dataKey="progresoPromedio" 
+                                stroke="#3BB4C1" 
+                                strokeWidth={3}
+                                name="Progreso Promedio (%)"
+                                dot={{ r: 5 }}
+                              />
+                              <Line 
+                                type="monotone" 
+                                dataKey="ansiedadPromedio" 
+                                stroke="#EF4444" 
+                                strokeWidth={3}
+                                name="Ansiedad Promedio"
+                                dot={{ r: 5 }}
+                              />
+                            </LineChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : null}
+              </div>
+            )}
             {activeTab === "estudiantes" && (
               <div className="grid gap-4 max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
                 {estudiantes.map((est) => (
@@ -926,6 +1214,7 @@ export default function PsicologoDashboard() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
+                      <ActionIconButton onClick={() => { setSelectedEstudiante(est); setShowStudentDetailPanel(true); }} icon={<User className="w-5 h-5" />} color="text-slate-600" bg="bg-slate-100" title="Ver Detalles" />
                       <ActionIconButton onClick={() => viewStudentHistory(est)} icon={<TrendingUp className="w-5 h-5" />} color="text-[#3BB4C1]" bg="bg-[#3BB4C1]/10" title="Ver Evolución" />
                       <ActionIconButton onClick={() => openFichaHistory(est)} icon={<History className="w-5 h-5" />} color="text-orange-600" bg="bg-orange-50" title="Historial Clínico" />
                       <ActionIconButton onClick={() => { setSelectedEstudiante(est); setShowFichaModal(true); }} icon={<Plus className="w-5 h-5" />} color="text-[#9B8AC4]" bg="bg-[#9B8AC4]/10" title="Nueva Ficha" />
@@ -995,14 +1284,34 @@ export default function PsicologoDashboard() {
                       )}
                       <div className="flex flex-col items-end gap-1">
                         <StatusBadge status={act.estado} />
-                        {act.estado !== "evaluada" && (
+                        <div className="flex items-center gap-1">
+                          {act.estado !== "evaluada" && (
+                            <button 
+                              onClick={() => { 
+                                setSelectedActividadAsignada(act); 
+                                setShowEvaluateModal(true);
+                                loadActividadDetalles(act.id);
+                              }} 
+                              className="px-3 py-1 bg-[#3BB4C1] text-white rounded-lg text-[10px] font-black uppercase hover:bg-[#2A9BA7] transition-colors"
+                            >
+                              Evaluar
+                            </button>
+                          )}
                           <button 
-                            onClick={() => { setSelectedActividadAsignada(act); setShowEvaluateModal(true); }} 
-                            className="px-3 py-1 bg-[#3BB4C1] text-white rounded-lg text-[10px] font-black uppercase hover:bg-[#2A9BA7] transition-colors"
+                            onClick={() => handleEditAsignacion(act)}
+                            className="px-2 py-1 bg-blue-100 text-blue-600 rounded-lg text-[10px] font-black uppercase hover:bg-blue-200 transition-colors"
+                            title="Editar asignación"
                           >
-                            Evaluar
+                            ✎ Editar
                           </button>
-                        )}
+                          <button 
+                            onClick={() => handleDeleteAsignacion(act.id)}
+                            className="px-2 py-1 bg-red-100 text-red-600 rounded-lg text-[10px] font-black uppercase hover:bg-red-200 transition-colors"
+                            title="Eliminar asignación"
+                          >
+                            🗑 Eliminar
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1488,7 +1797,7 @@ export default function PsicologoDashboard() {
 
       {/* Other modals (Assign, Evaluate, History, CitaAction) remain with existing logic */}
         {showAssignModal && (
-          <Modal title="Asignar Actividad / Tarea" onClose={() => setShowAssignModal(false)}>
+          <Modal title={selectedActividadAsignada ? "Editar Actividad" : "Asignar Actividad / Tarea"} onClose={() => {setShowAssignModal(false); setSelectedActividadAsignada(null);}}>
             <form onSubmit={handleAssignActivity} className="space-y-4 max-h-[70vh] overflow-y-auto pr-2 custom-scrollbar">
               <div className="space-y-4">
                 <div>
@@ -1497,6 +1806,7 @@ export default function PsicologoDashboard() {
                     className="input-style mt-1" 
                     value={assignForm.actividad_id} 
                     onChange={e => setAssignForm({...assignForm, actividad_id: e.target.value})} 
+                    disabled={!!selectedActividadAsignada}
                     required
                   >
                     <option value="">Seleccionar actividad</option>
@@ -1623,30 +1933,155 @@ export default function PsicologoDashboard() {
         )}
 
       {showEvaluateModal && (
-        <Modal title="Evaluar Tarea" onClose={() => setShowEvaluateModal(false)}>
-          <form onSubmit={handleEvaluate} className="space-y-4">
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
-              <label className="text-xs font-bold text-gray-500 uppercase tracking-wide flex items-center gap-2">
-                <Star className="w-4 h-4 text-amber-500" /> Nota (sobre 20)
-              </label>
-              <div className="flex items-center gap-4 mt-2">
-                <input 
-                  type="range" 
-                  min="0" 
-                  max="20" 
-                  step="0.5"
-                  className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#3BB4C1]" 
-                  value={evaluateForm.nota || 0} 
-                  onChange={e => setEvaluateForm({...evaluateForm, nota: e.target.value})} 
-                />
-                <div className="w-16 h-12 bg-white rounded-xl border-2 border-[#3BB4C1] flex items-center justify-center">
-                  <span className="text-xl font-black text-[#3BB4C1]">{evaluateForm.nota || 0}</span>
-                </div>
+        <Modal title="Evaluar Tarea" onClose={() => { setShowEvaluateModal(false); setActividadDetalles(null); }}>
+          <div className="space-y-4 max-h-[75vh] overflow-y-auto">
+            {loadingDetalles ? (
+              <div className="flex items-center justify-center py-8">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#3BB4C1]"></div>
               </div>
-            </div>
-            <textarea className="input-style" placeholder="Feedback clínico" value={evaluateForm.observacion_clinica} onChange={e => setEvaluateForm({...evaluateForm, observacion_clinica: e.target.value})} />
-            <button type="submit" className="w-full btn-primary">Guardar Evaluación</button>
-          </form>
+            ) : actividadDetalles ? (
+              <>
+                {/* Información de la Actividad */}
+                <div className="p-4 bg-gradient-to-br from-slate-50 to-slate-100 rounded-2xl border border-slate-200">
+                  <h3 className="font-bold text-slate-800 mb-3 text-lg">{actividadDetalles.titulo}</h3>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <p className="text-[10px] font-black text-slate-400 uppercase">Estudiante</p>
+                      <p className="font-bold text-slate-700">{actividadDetalles.estudiante.nombres} {actividadDetalles.estudiante.apellidos}</p>
+                      <p className="text-xs text-slate-500">{actividadDetalles.estudiante.codigo_generado}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-black text-slate-400 uppercase">Tipo</p>
+                      <p className="font-bold text-slate-700 capitalize">{actividadDetalles.tipo}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-black text-slate-400 uppercase">Estado</p>
+                      <StatusBadge status={actividadDetalles.estado} />
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-black text-slate-400 uppercase">Fechas</p>
+                      <p className="font-bold text-slate-700 text-sm">
+                        {new Date(actividadDetalles.fechaEntrega).toLocaleDateString()}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Timeline de Completación */}
+                {actividadDetalles.fechaCompletada && (
+                  <div className="p-4 bg-green-50 rounded-2xl border border-green-200">
+                    <p className="text-[10px] font-black text-green-600 uppercase mb-2">Información de Completación</p>
+                    <div className="grid grid-cols-2 gap-3 text-sm">
+                      <div>
+                        <p className="text-green-600 font-bold">Iniciada:</p>
+                        <p className="text-green-700">{new Date(actividadDetalles.fechaInicio).toLocaleString()}</p>
+                      </div>
+                      <div>
+                        <p className="text-green-600 font-bold">Completada:</p>
+                        <p className="text-green-700">{new Date(actividadDetalles.fechaCompletada).toLocaleString()}</p>
+                      </div>
+                      {actividadDetalles.tiempoGastado && (
+                        <div className="col-span-2">
+                          <p className="text-green-600 font-bold">Tiempo dedicado:</p>
+                          <p className="text-green-700 font-black">
+                            {actividadDetalles.tiempoGastado} minutos
+                            {actividadDetalles.tiempoGastado >= 60 && (
+                              <span className="text-green-600 ml-2">
+                                ({Math.floor(actividadDetalles.tiempoGastado / 60)}h {actividadDetalles.tiempoGastado % 60}m)
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Archivos Subidos */}
+                {actividadDetalles.archivos && actividadDetalles.archivos.length > 0 && (
+                  <div className="p-4 bg-blue-50 rounded-2xl border border-blue-200">
+                    <p className="text-[10px] font-black text-blue-600 uppercase mb-3 flex items-center gap-2">
+                      <FileText className="w-4 h-4" /> Archivos Subidos ({actividadDetalles.archivos.length})
+                    </p>
+                    <div className="space-y-2">
+                      {actividadDetalles.archivos.map((archivo: any, idx: number) => (
+                        <div key={idx} className="p-3 bg-white rounded-xl border border-blue-100 flex items-center justify-between group hover:border-blue-300 transition-all">
+                          <div className="flex items-center gap-3 flex-1 min-w-0">
+                            <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center flex-shrink-0">
+                              <FileText className="w-5 h-5 text-blue-600" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="font-bold text-slate-800 text-sm truncate">{archivo.nombre}</p>
+                              <p className="text-xs text-slate-500">
+                                {(archivo.tamaño / 1024).toFixed(2)} KB · {new Date(archivo.subido).toLocaleString()}
+                              </p>
+                            </div>
+                          </div>
+                          <a
+                            href={archivo.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-[10px] font-black uppercase hover:bg-blue-700 transition-colors flex-shrink-0 ml-2"
+                          >
+                            Ver
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Puntaje del Estudiante (si aplica) */}
+                {actividadDetalles.puntaje !== null && (
+                  <div className="p-4 bg-purple-50 rounded-2xl border border-purple-200">
+                    <p className="text-[10px] font-black text-purple-600 uppercase mb-2">Puntaje de la Actividad</p>
+                    <p className="text-2xl font-black text-purple-700">{actividadDetalles.puntaje} puntos</p>
+                  </div>
+                )}
+
+                {/* Formulario de Evaluación */}
+                <form onSubmit={handleEvaluate} className="space-y-4 pt-4 border-t">
+                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wide flex items-center gap-2">
+                      <Star className="w-4 h-4 text-amber-500" /> Nota (sobre 20)
+                    </label>
+                    <div className="flex items-center gap-4 mt-2">
+                      <input 
+                        type="range" 
+                        min="0" 
+                        max="20" 
+                        step="0.5"
+                        className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#3BB4C1]" 
+                        value={evaluateForm.nota || 0} 
+                        onChange={e => setEvaluateForm({...evaluateForm, nota: e.target.value})} 
+                      />
+                      <div className="w-16 h-12 bg-white rounded-xl border-2 border-[#3BB4C1] flex items-center justify-center">
+                        <span className="text-xl font-black text-[#3BB4C1]">{evaluateForm.nota || 0}</span>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div>
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wide">Feedback Clínico</label>
+                    <textarea 
+                      className="input-style mt-2 min-h-[100px]" 
+                      placeholder="Escribe tus observaciones clínicas sobre el desempeño del estudiante..." 
+                      value={evaluateForm.observacion_clinica} 
+                      onChange={e => setEvaluateForm({...evaluateForm, observacion_clinica: e.target.value})} 
+                    />
+                  </div>
+
+                  <button type="submit" className="w-full btn-primary py-3 text-lg font-bold shadow-lg shadow-[#3BB4C1]/20">
+                    Guardar Evaluación
+                  </button>
+                </form>
+              </>
+            ) : (
+              <div className="text-center py-8 text-gray-400">
+                No se pudo cargar la información de la actividad
+              </div>
+            )}
+          </div>
         </Modal>
       )}
 
@@ -1691,25 +2126,27 @@ export default function PsicologoDashboard() {
               </select>
             </div>
             
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
-              <label className="text-xs font-bold text-gray-500 uppercase tracking-wide flex items-center gap-2">
-                <Star className="w-4 h-4 text-amber-500" /> Calificación de la Sesión (0-20)
-              </label>
-              <div className="flex items-center gap-4 mt-2">
-                <input 
-                  type="range" 
-                  min="0" 
-                  max="20" 
-                  step="0.5"
-                  className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#3BB4C1]" 
-                  value={citaActionForm.calificacion || 0} 
-                  onChange={e => setCitaActionForm({...citaActionForm, calificacion: parseFloat(e.target.value)})} 
-                />
-                <div className="w-16 h-12 bg-white rounded-xl border-2 border-[#3BB4C1] flex items-center justify-center">
-                  <span className="text-xl font-black text-[#3BB4C1]">{citaActionForm.calificacion || 0}</span>
+            {citaActionForm.estado === "completada" && (
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wide flex items-center gap-2">
+                  <Star className="w-4 h-4 text-amber-500" /> Calificación de la Sesión (0-20)
+                </label>
+                <div className="flex items-center gap-4 mt-2">
+                  <input 
+                    type="range" 
+                    min="0" 
+                    max="20" 
+                    step="0.5"
+                    className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#3BB4C1]" 
+                    value={citaActionForm.calificacion || 0} 
+                    onChange={e => setCitaActionForm({...citaActionForm, calificacion: parseFloat(e.target.value)})} 
+                  />
+                  <div className="w-16 h-12 bg-white rounded-xl border-2 border-[#3BB4C1] flex items-center justify-center">
+                    <span className="text-xl font-black text-[#3BB4C1]">{citaActionForm.calificacion || 0}</span>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             <div className="space-y-2">
               <label className="text-xs font-bold text-gray-500 uppercase">Observación / Feedback</label>
@@ -1886,6 +2323,63 @@ export default function PsicologoDashboard() {
             </div>
           </Modal>
         )}
+
+      {/* Student Detail Panel */}
+      {showStudentDetailPanel && selectedEstudiante && (
+        <StudentDetailPanel
+          estudiante={selectedEstudiante}
+          onClose={() => {
+            setShowStudentDetailPanel(false);
+            setSelectedEstudiante(null);
+          }}
+          onActionClick={(action) => {
+            // Close the detail panel before opening any action modal
+            setShowStudentDetailPanel(false);
+            if (action === "asignar-tarea") {
+              setAssignForm({ ...assignForm, estudiante_id: selectedEstudiante.id });
+              setShowAssignModal(true);
+            } else if (action === "crear-prueba") {
+              setTestForm({ ...testForm, estudiante_id: selectedEstudiante.id });
+              setShowTestModal(true);
+            } else if (action === "agendar-cita") {
+              setShowEnhancedCitaModal(true);
+            } else if (action === "escribir-ficha") {
+              setShowFichaModal(true);
+            }
+          }}
+        />
+      )}
+
+      {/* Enhanced Appointment Modal */}
+      {showEnhancedCitaModal && selectedEstudiante && (
+        <EnhancedAppointmentModal
+          isOpen={showEnhancedCitaModal}
+          estudiante={selectedEstudiante}
+          psicologo={profile}
+          onClose={() => {
+            setShowEnhancedCitaModal(false);
+          }}
+          onSave={async (citaData) => {
+            try {
+              const { error } = await supabase
+                .from("citas")
+                .insert([{
+                  estudiante_id: selectedEstudiante.id,
+                  psicologo_id: profile?.id,
+                  ...citaData,
+                  estado: "pendiente",
+                  fecha_creacion: new Date().toISOString()
+                }]);
+              if (error) throw error;
+              toast.success("Cita agendada correctamente");
+              setShowEnhancedCitaModal(false);
+              fetchData();
+            } catch (error) {
+              toast.error("Error al agendar la cita");
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

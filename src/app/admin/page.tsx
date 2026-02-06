@@ -476,16 +476,31 @@ const nivelAnsiedadColors: Record<string, string> = {
   };
 
   const handleDeleteActividad = async (id: string) => {
-    if (!confirm("¿Estás seguro de eliminar esta actividad?")) return;
+    if (!confirm("¿Estás seguro? Se eliminarán todas las asignaciones asociadas.")) return;
 
-    const { error } = await supabase.from("actividades").delete().eq("id", id);
+    // PASO 1: Eliminar primero todas las asignaciones de esta actividad
+    const { error: deleteAsignError } = await supabase
+      .from("actividades_asignadas")
+      .delete()
+      .eq("actividad_id", id);
 
-    if (error) {
+    if (deleteAsignError) {
+      toast.error("Error al eliminar asignaciones");
+      return;
+    }
+
+    // PASO 2: Luego eliminar la actividad
+    const { error: deleteActError } = await supabase
+      .from("actividades")
+      .delete()
+      .eq("id", id);
+
+    if (deleteActError) {
       toast.error("Error al eliminar actividad");
       return;
     }
 
-    toast.success("Actividad eliminada");
+    toast.success("Actividad y sus asignaciones eliminadas");
     setActividades(actividades.filter((a) => a.id !== id));
   };
 
@@ -1090,11 +1105,19 @@ const nivelAnsiedadColors: Record<string, string> = {
                     required
                   >
                     <option value="">Seleccionar tipo</option>
-                    <option value="relajacion">Relajación</option>
-                    <option value="meditacion">Meditación</option>
-                    <option value="escritura">Escritura</option>
-                    <option value="ejercicio">Ejercicio</option>
-                    <option value="mindfulness">Mindfulness</option>
+                    <optgroup label="Actividades Normales">
+                      <option value="relajacion">Relajación</option>
+                      <option value="meditacion">Meditación</option>
+                      <option value="escritura">Escritura</option>
+                      <option value="ejercicio">Ejercicio</option>
+                      <option value="mindfulness">Mindfulness</option>
+                      <option value="lectura">Lectura</option>
+                      <option value="video_educativo">Video Educativo</option>
+                    </optgroup>
+                    <optgroup label="Actividades Dinámicas (Juegos Terapéuticos)">
+                      <option value="juego_respiracion">Actividad Dinámica — Técnica 4-7-8 de Respiración</option>
+                      <option value="juego_clasificacion">Actividad Dinámica — Organizador de Pensamientos</option>
+                    </optgroup>
                   </select>
                 </div>
                 <div>
@@ -1107,6 +1130,12 @@ const nivelAnsiedadColors: Record<string, string> = {
                   />
                 </div>
               </div>
+              
+              {/* Campo condicional: Solo para Actividades Normales */}
+              {actividadForm.tipo !== "juego_respiracion" && actividadForm.tipo !== "juego_clasificacion" && (
+                <div className="space-y-4 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                  <p className="text-sm font-semibold text-blue-700">📎 Configuración de Recurso</p>
+                  
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-gray-700 font-medium mb-2">Tipo de Recurso</label>
@@ -1118,19 +1147,28 @@ const nivelAnsiedadColors: Record<string, string> = {
                           setSelectedFile(null);
                         }}
                       >
-                        <option value="texto">Solo Texto</option>
-                        <option value="imagen">Imagen</option>
-                        <option value="audio">Audio</option>
-                        <option value="video">Video</option>
+                        <option value="texto">📝 Solo Texto</option>
+                        <option value="imagen">🖼️ Imagen</option>
+                        <option value="audio">🎵 Audio</option>
+                        <option value="video">🎬 Video</option>
                       </select>
                     </div>
+                    
                     <div>
                       {actividadForm.tipo_recurso !== "texto" ? (
                         <>
-                          <label className="block text-gray-700 font-medium mb-2">Cargar Archivo</label>
+                          <label className="block text-gray-700 font-medium mb-2">Cargar Archivo o URL</label>
+                          <input
+                            type="text"
+                            className="input-style"
+                            placeholder="URL o dejar vacío para cargar archivo"
+                            value={actividadForm.url_recurso}
+                            onChange={(e) => setActividadForm({ ...actividadForm, url_recurso: e.target.value })}
+                          />
+                          <p className="text-[10px] text-gray-500 mt-1">O sube archivo:</p>
                           <input
                             type="file"
-                            className="input-style pt-2"
+                            className="input-style pt-2 mt-1"
                             accept={
                               actividadForm.tipo_recurso === "imagen" ? "image/*" :
                               actividadForm.tipo_recurso === "audio" ? "audio/*" :
@@ -1143,22 +1181,27 @@ const nivelAnsiedadColors: Record<string, string> = {
                             }}
                           />
                           {actividadForm.url_recurso && !selectedFile && (
-                            <p className="text-[10px] text-[#3BB4C1] mt-1 truncate">Archivo actual: {actividadForm.url_recurso.split("/").pop()}</p>
+                            <p className="text-[10px] text-green-600 mt-1 truncate">✓ URL: {actividadForm.url_recurso}</p>
+                          )}
+                          {selectedFile && (
+                            <p className="text-[10px] text-green-600 mt-1 truncate">✓ Archivo: {selectedFile.name}</p>
                           )}
                         </>
                       ) : (
-                        <>
-                          <label className="block text-gray-700 font-medium mb-2 opacity-50">URL (No requerido)</label>
-                          <input
-                            type="text"
-                            className="input-style opacity-50 cursor-not-allowed"
-                            disabled
-                            placeholder="Solo para recursos externos"
-                          />
-                        </>
+                        <p className="text-[10px] text-gray-500 italic">Para textos, no se requiere recurso multimedia</p>
                       )}
                     </div>
                   </div>
+                </div>
+              )}
+              
+              {/* Advertencia para Actividades Dinámicas */}
+              {(actividadForm.tipo === "juego_respiracion" || actividadForm.tipo === "juego_clasificacion") && (
+                <div className="p-4 bg-purple-50 rounded-lg border border-purple-200">
+                  <p className="text-sm font-semibold text-purple-700">✨ Actividad Dinámica Predeterminada</p>
+                  <p className="text-xs text-purple-600 mt-1">Esta actividad dinámica ya tiene su propia configuración interna. Los campos de recursos no aplican.</p>
+                </div>
+              )}
 
                 <div>
                   <label className="block text-gray-700 font-medium mb-2">Instrucciones</label>
